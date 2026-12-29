@@ -59,19 +59,24 @@ describe('exports',()=>{
   });
 });
 describe('provider agent',()=>{
+  const response=(plan:object,input:number,output:number)=>Response.json({id:'resp_test',status:'completed',
+    output:[{id:'msg_test',type:'message',role:'assistant',status:'completed',content:[{type:'output_text',text:JSON.stringify(plan),annotations:[]}]}],
+    usage:{input_tokens:input,output_tokens:output,total_tokens:input+output}});
   it('validates tool plans, renders and reviews with a mocked provider',async()=>{
     vi.stubEnv('OPENAI_API_KEY','test-key');
     const command={type:'rect',x:3,y:3,x2:0,y2:0,w:8,h:8,points:[],color:'#e6ac58',from:'#000000'};
-    const fetchMock=vi.fn().mockResolvedValueOnce(Response.json({output_text:JSON.stringify({name:'Potion',issues:[],commands:[command]}),usage:{input_tokens:10,output_tokens:20}}))
-      .mockResolvedValueOnce(Response.json({output_text:JSON.stringify({name:'Review',issues:[],commands:[]}),usage:{input_tokens:5,output_tokens:5}}));
+    const fetchMock=vi.fn().mockResolvedValueOnce(response({name:'Potion',issues:[],commands:[command]},10,20))
+      .mockResolvedValueOnce(response({name:'Review',issues:[],commands:[]},5,5));
     vi.stubGlobal('fetch',fetchMock);
     const stages:string[]=[];const result=await runAgent(req(),e=>stages.push(e.stage),new AbortController().signal);
     expect(result.usage).toEqual({input:15,output:25});expect(stages).toContain('Inspecting');
+    const body=JSON.parse(String(fetchMock.mock.calls[0][1].body));
+    expect(body.tools[0].name).toBe('inspect_canvas');expect(body.text.format.type).toBe('json_schema');
     expect(result.asset.frames[0].layers[0].pixels.filter(Boolean)).toHaveLength(64);
   });
   it('propagates provider failures and cancellation',async()=>{
     vi.stubEnv('OPENAI_API_KEY','test-key');vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response('',{status:401})));
-    await expect(runAgent(req(),()=>{},new AbortController().signal)).rejects.toThrow('HTTP 401');
+    await expect(runAgent(req(),()=>{},new AbortController().signal)).rejects.toThrow('401');
     const c=new AbortController();c.abort();await expect(runAgent(req(),()=>{},c.signal)).rejects.toThrow();
   });
 });

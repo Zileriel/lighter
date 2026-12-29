@@ -6,6 +6,7 @@ import { animateAsset, applyRevision, enforcePalette, localGenerate, paletteComm
 import { commandSchema } from './schema';
 import { framePng } from './render';
 import { executeTools } from './tools';
+import { runDrawingAgent } from './sdk';
 
 type Emit=(event:Activity)=>void;
 const hex=z.string().regex(/^#[0-9a-f]{6}$/i);
@@ -16,17 +17,6 @@ const commandWire=z.object({
   color:hex,from:hex
 });
 const wireResponse=z.object({name:z.string().min(1).max(100),issues:z.array(z.string().max(200)).max(20),commands:z.array(commandWire).max(400)});
-const pointSchema={type:'object',properties:{x:{type:'integer'},y:{type:'integer'}},required:['x','y'],additionalProperties:false};
-const wireProperties={
-  type:{type:'string',enum:['pixel','line','rect','ellipse','polygon','curve','pattern','outline','fill','replace']},
-  x:{type:'integer'},y:{type:'integer'},x2:{type:'integer'},y2:{type:'integer'},w:{type:'integer'},h:{type:'integer'},
-  points:{type:'array',items:pointSchema},color:{type:'string'},from:{type:'string'}
-};
-const responseFormat={type:'json_schema',name:'pixel_drawing',strict:true,schema:{
-  type:'object',properties:{name:{type:'string'},issues:{type:'array',items:{type:'string'}},
-    commands:{type:'array',items:{type:'object',properties:wireProperties,required:Object.keys(wireProperties),additionalProperties:false}}},
-  required:['name','issues','commands'],additionalProperties:false
-}};
 function decodeCommand(c:z.infer<typeof commandWire>): DrawCommand | null {
   const {type,x,y,x2,y2,w,h,points,color,from}=c;
   const candidate=type==='pixel'||type==='fill'?{type,x,y,color}
@@ -45,36 +35,22 @@ function endpoint() {
   const url=new URL(base);
   if(url.protocol!=='https:' && !(url.protocol==='http:' && ['localhost','127.0.0.1','[::1]'].includes(url.hostname)))
     throw new Error('The provider URL must use HTTPS or loopback HTTP.');
-  return base+'/responses';
+  return base;
 }
 export function providerAvailable() { return Boolean(process.env.OPENAI_API_KEY || process.env.OPENAI_BASE_URL); }
 async function ask(req:GenerationRequest, instruction:string, reference:Asset|undefined, signal:AbortSignal, maxOutput:number,model=req.model) {
-  const key=process.env.OPENAI_API_KEY;
   if(!providerAvailable()) throw new Error('Set OPENAI_API_KEY on the studio server to enable the OpenAI provider.');
-  const content:object[]=[{type:'input_text',text:instruction}];
-  if(reference) content.push(imageInput(reference,reference.frames[req.frameIndex??0]));
-  const body={model,input:[{role:'system',content:
-    'You are a skilled pixel artist. Return an ordered program of pixel-native drawing operations. Use compact polygons and clusters for silhouettes, shadows, highlights and selective outlines. Coordinates are integer native pixels, origin top left. All commands use color as #RRGGBB; unused numeric fields may be 0, points may be empty, from may be #000000. Never output code. For edits preserve unrelated pixels. Critique the supplied preview and propose only targeted corrections when asked.'},
-    {role:'user',content}],text:{format:responseFormat},max_output_tokens:maxOutput};
-  const retries=req.retries??1;
-  for(let attempt=0;attempt<=retries;attempt++) {
-    const response=await fetch(endpoint(),{method:'POST',headers:{'Content-Type':'application/json',...(key?{Authorization:'Bearer '+key}:{})},
-      body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout((req.timeoutSeconds??90)*1000)])});
-    if((response.status===429 || response.status>=500) && attempt<retries) {
-      await new Promise<void>((resolve,reject)=>{const t=setTimeout(resolve,750);signal.addEventListener('abort',()=>{clearTimeout(t);reject(signal.reason);},{once:true});});
-      continue;
-    }
-    if(!response.ok) throw new Error('Provider request failed (HTTP '+response.status+'). Check your provider configuration.');
-    const data=await response.json() as {output?:{content?:{type:string;text?:string}[]}[];output_text?:string;usage?:{input_tokens?:number;output_tokens?:number};status?:string};
-    const text=data.output_text??data.output?.flatMap(o=>o.content??[]).find(c=>c.type==='output_text')?.text;
-    if(!text) throw new Error('The provider returned no drawing plan'+(data.status==='incomplete'?' before the token limit was reached.':'.'));
-    let parsed:z.infer<typeof wireResponse>;
-    try {parsed=wireResponse.parse(JSON.parse(text));} catch {throw new Error('The provider returned an invalid drawing plan.');}
-    const commands=parsed.commands.map(decodeCommand).filter((c):c is DrawCommand=>c!==null);
-    if(parsed.commands.length && !commands.length) throw new Error('All provider drawing commands failed validation.');
-    return {...parsed,commands,usage:{input:data.usage?.input_tokens??0,output:data.usage?.output_tokens??0}};
-  }
-  throw new Error('Provider request failed.');
+  const frame=reference?.frames[req.frameIndex??0]??reference?.frames[0];
+  const image=reference&&frame?imageInput(reference,frame).image_url:undefined;
+  const canvas={width:req.width,height:req.height,reference:reference&&frame?analyze(frame,reference.width,reference.height):null};
+  const result=await runDrawingAgent({model,instruction,image,canvas,schema:wireResponse,maxOutput,signal,
+    timeoutSeconds:req.timeoutSeconds??90,retries:req.retries??1,baseURL:endpoint(),apiKey:process.env.OPENAI_API_KEY,
+    instructions:'You are a skilled pixel artist. Return an ordered program of pixel-native drawing operations. Use compact polygons and clusters for silhouettes, shadows, highlights and selective outlines. Coordinates are integer native pixels, origin top left. All commands use color as #RRGGBB; unused numeric fields may be 0, points may be empty, from may be #000000. Never output code. For edits preserve unrelated pixels. Critique the supplied preview and propose only targeted corrections when asked. Use inspect_canvas if you need reference statistics.'});
+  const parsed=wireResponse.safeParse(result.output);
+  if(!parsed.success) throw new Error('The provider returned an invalid drawing plan.');
+  const commands=parsed.data.commands.map(decodeCommand).filter((c):c is DrawCommand=>c!==null);
+  if(parsed.data.commands.length && !commands.length) throw new Error('All provider drawing commands failed validation.');
+  return {...parsed.data,commands,usage:result.usage};
 }
 function quality(asset:Asset, req:GenerationRequest) {
   if(validateAsset(asset,req.strict?req.palette:undefined).length) return 0;
