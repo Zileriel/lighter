@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { createAsset } from '../src/art';
+import { createAsset, createTransitions } from '../src/art';
 import { animateAsset, enforcePalette, applyRevision } from '../src/workflows';
 import { DEFAULT_PALETTE, type Asset, type AssetKind } from '../src/domain';
 import { analyze, validateAsset } from '../src/engine';
@@ -28,7 +28,8 @@ const root=path.resolve('dist/evaluation');await fs.mkdir(root,{recursive:true})
 const report:{name:string;file:string;frames:number;milliseconds:number;issues:string[];stats:ReturnType<typeof analyze>;review:string}[]=[];
 for(const c of cases) {
   const start=performance.now();
-  let a:Asset=createAsset(c.name,c.kind,c.w,c.h,c.motif,1,c.dirs??['South']);
+  let a:Asset=c.name==='Terrain transition'?createTransitions(c.name,c.w,c.h):
+    createAsset(c.name,c.kind,c.w,c.h,c.motif,1,c.dirs??['South'],{style:'Classic RPG',perspective:c.motif==='building'?'Isometric':'Side view',motion:c.motion??'idle',directional:Boolean(c.dirs)});
   if(c.frames)a=animateAsset(a,c.frames,c.dirs??['South'],c.motion??'idle',8);
   if(c.edit) {
     const changed=applyRevision({...a,frames:[a.frames[0]]},[{type:'replace',from:'#b95755',color:'#61a272'}]);
@@ -45,10 +46,25 @@ for(const c of cases) {
   report.push({name:c.name,file,frames:a.frames.length,milliseconds:Math.round(performance.now()-start),issues,stats,review:'Human artistic review pending'});
 }
 if(process.env.PIXEL_EVALUATE_PROVIDER==='1') {
-  const req:GenerationRequest={prompt:'A red health potion',operation:'create',width:16,height:16,kind:'sprite',frames:1,directions:['South'],palette:DEFAULT_PALETTE,strict:true,style:'Classic RPG',perspective:'Side view',iterations:1,provider:'openai',model:process.env.PIXEL_MODEL||'gpt-4.1',maxTokens:6000,fps:8,motion:''};
-  const result=await runAgent(req,()=>{},new AbortController().signal);
-  await fs.writeFile(path.join(root,'provider-potion.png'),framePng(result.asset,result.asset.frames[0],8));
-  await fs.writeFile(path.join(root,'provider-usage.json'),JSON.stringify(result.usage??{},null,2));
+  const live:{name:string;file?:string;usage?:unknown;issues?:string[];milliseconds:number}[]=[];
+  for(const c of cases) {
+    const start=performance.now();
+    const source=createAsset(c.name,c.kind,c.w,c.h,c.motif,1);
+    const req:GenerationRequest={prompt:c.name,operation:c.edit?'edit':c.motion?'animate':'create',
+      width:c.w,height:c.h,kind:c.kind,frames:c.frames??1,directions:c.dirs??['South'],palette:DEFAULT_PALETTE,
+      strict:true,style:'Classic RPG',perspective:c.motif==='building'?'Isometric':'Side view',iterations:1,
+      provider:'openai',model:process.env.PIXEL_MODEL||'gpt-4.1',maxTokens:12000,fps:8,motion:c.motion??'',
+      ...(c.edit||c.motion?{source}:{} )};
+    try {
+      const result=await runAgent(req,()=>{},new AbortController().signal);
+      const file='provider-'+c.name.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.png';
+      const cells=await Promise.all(result.asset.frames.map(async(f,i)=>({input:framePng(result.asset,f,3),left:(i%8)*(c.w*3+4),top:Math.floor(i/8)*(c.h*3+4)})));
+      await sharp({create:{width:Math.min(8,cells.length)*(c.w*3+4),height:Math.ceil(cells.length/8)*(c.h*3+4),channels:4,background:'#252730'}}).composite(cells).png().toFile(path.join(root,file));
+      live.push({name:c.name,file,usage:result.usage,issues:result.notes,milliseconds:Math.round(performance.now()-start)});
+    }catch(error){live.push({name:c.name,issues:[(error as Error).message],milliseconds:Math.round(performance.now()-start)});}
+  }
+  await fs.writeFile(path.join(root,'provider-report.json'),JSON.stringify(live,null,2));
+  await fs.writeFile(path.join(root,'provider.html'),'<!doctype html><meta charset="utf-8"><title>Provider evaluation</title><style>body{background:#1d1e24;color:#eee;font:15px system-ui;margin:32px}img{image-rendering:pixelated;max-width:100%}section{border:1px solid #444;padding:16px;margin:16px 0}</style><h1>Provider evaluation</h1><p>Human artistic review is required.</p>'+live.map(r=>'<section><h2>'+r.name+'</h2>'+(r.file?'<img src="'+r.file+'">':'')+'<p>'+String(r.issues??[]).replaceAll('<','&lt;')+'</p><pre>'+JSON.stringify(r.usage??{},null,2)+'</pre></section>').join(''));
 }
 await fs.writeFile(path.join(root,'report.json'),JSON.stringify(report,null,2));
 const escape=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');

@@ -28,12 +28,14 @@ export function useStudio() {
   const [assetId,setAssetId]=useState<string|undefined>(project.assets[0]?.id),[frameIndex,setFrameIndex]=useState(0);
   const [layerId,setLayerId]=useState<string|undefined>(project.assets[0]?.frames[0].layers[0].id);
   const [loaded,setLoaded]=useState(false),[saveStatus,setSaveStatus]=useState('Loading');
+  const loadedRef=useRef(false);
   const [providerAvailable,setProviderAvailable]=useState(false),[notice,setNotice]=useState('');
   const [activity,setActivity]=useState<Activity[]>([]),[busy,setBusy]=useState(false);
   const [selection,setSelection]=useState<Region|null>(null);
   const undo=useRef<Project[]>([]),redo=useRef<Project[]>([]),[historyVersion,setHistoryVersion]=useState(0);
   const controller=useRef<AbortController|null>(null);
-  const install=useCallback((p:Project)=>{
+  const install=useCallback((p:Project,savePrevious=true)=>{
+    if(loadedRef.current && savePrevious && ref.current.id!==p.id)void api.put(ref.current).catch(()=>{});
     ref.current=p;setProject(p);setAssetId(p.assets[0]?.id);setFrameIndex(0);setLayerId(p.assets[0]?.frames[0].layers[0].id);
     setSelection(null);undo.current=[];redo.current=[];setHistoryVersion(v=>v+1);
   },[]);
@@ -48,17 +50,17 @@ export function useStudio() {
       } catch { /* IndexedDB can recover the last local snapshot. */ }
       const backup=await recovery('read');
       if(backup && (!p || (backup.id===p.id && backup.updated>p.updated)))p=backup;
-      if(active) {if(p)install(p);setLoaded(true);}
+      if(active) {if(p)install(p);loadedRef.current=true;setLoaded(true);}
     })();
     return ()=>{active=false;};
   },[install]);
   useEffect(()=>{
     if(!loaded)return;
     setSaveStatus('Saving');
+    void recovery('write',project);
+    localStorage.setItem('pixel-last-project',project.id);
     const timer=setTimeout(async()=>{
       const current=project;
-      await recovery('write',current);
-      localStorage.setItem('pixel-last-project',current.id);
       try {await api.put(current);if(ref.current===current)setSaveStatus('Saved locally');}
       catch {if(ref.current===current)setSaveStatus('Recovery saved');}
     },500);
@@ -69,8 +71,13 @@ export function useStudio() {
     window.addEventListener('beforeunload',warn);return ()=>window.removeEventListener('beforeunload',warn);
   },[saveStatus,busy]);
   useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),4500);return ()=>clearTimeout(t);},[notice]);
-  const commit=useCallback((edit:(p:Project)=>void)=>{
-    const previous=ref.current, next=structuredClone(previous);
+  const commit=useCallback((edit:(p:Project)=>void,target?:{assetId:string;frameIndex?:number})=>{
+    const previous=ref.current;
+    const next=target?{...previous,assets:previous.assets.map(a=>{
+      if(a.id!==target.assetId)return a;
+      if(target.frameIndex===undefined)return structuredClone(a);
+      return {...a,frames:a.frames.map((f,i)=>i===target.frameIndex?structuredClone(f):f)};
+    })}:structuredClone(previous);
     edit(next);next.updated=new Date().toISOString();
     undo.current.push(previous);if(undo.current.length>30)undo.current.shift();redo.current=[];
     ref.current=next;setProject(next);setHistoryVersion(v=>v+1);
@@ -86,7 +93,11 @@ export function useStudio() {
   const frame=asset?.frames[safeFrame];
   const layer=frame?.layers.find(l=>l.id===layerId)??frame?.layers[frame.layers.length-1];
   const selectAsset=(a:Asset|undefined)=>{setAssetId(a?.id);setFrameIndex(0);setLayerId(a?.frames[0].layers[0].id);setSelection(null);};
-  const editAsset=(edit:(a:Asset)=>void,id=asset?.id)=>commit(p=>{const a=p.assets.find(a=>a.id===id);if(a)edit(a);});
+  const editAsset=(edit:(a:Asset)=>void,id=asset?.id)=>commit(p=>{const a=p.assets.find(a=>a.id===id);if(a)edit(a);},id?{assetId:id}:undefined);
+  const editFrame=(edit:(f:NonNullable<typeof frame>)=>void)=>{
+    if(!asset||!frame)return;
+    commit(p=>{const f=p.assets.find(a=>a.id===asset.id)?.frames[safeFrame];if(f)edit(f);},{assetId:asset.id,frameIndex:safeFrame});
+  };
   const cancel=()=>{controller.current?.abort();controller.current=null;setBusy(false);setActivity(a=>[...a,{stage:'Cancelled',message:'Generation stopped.'}]);};
   const generate=async(req:GenerationRequest)=>{
     if(controller.current)return;
@@ -126,7 +137,7 @@ export function useStudio() {
     finally {if(controller.current===control){controller.current=null;setBusy(false);}}
   };
   return {project,ref,asset,frame,layer,frameIndex:safeFrame,setFrameIndex,setLayerId,selectAsset,selection,setSelection,
-    loaded,saveStatus,providerAvailable,notice,setNotice,activity,busy,generate,cancel,commit,editAsset,history,
+    loaded,saveStatus,providerAvailable,notice,setNotice,activity,busy,generate,cancel,commit,editAsset,editFrame,history,
     canUndo:historyVersion>=0&&undo.current.length>0,canRedo:historyVersion>=0&&redo.current.length>0,install};
 }
 export type Studio=ReturnType<typeof useStudio>;

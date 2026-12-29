@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { ChevronDown, Download, Settings2, FolderOpen, Check, CloudCheck, PanelsTopLeft, Film, Grid2X2, UserRound, PanelLeftClose, PanelRightClose, PanelLeftOpen, PanelRightOpen, X, Image as ImageIcon, SquareDashedMousePointer, Copy, ClipboardPaste, FlipHorizontal2, FlipVertical2, RotateCw, Scissors, ShieldCheck } from 'lucide-react';
+import { ChevronDown, Download, Settings2, FolderOpen, Check, CloudCheck, PanelsTopLeft, Film, Grid2X2, UserRound, PanelLeftClose, PanelRightClose, PanelLeftOpen, PanelRightOpen, X, Image as ImageIcon, SquareDashedMousePointer, Copy, ClipboardPaste, FlipHorizontal2, FlipVertical2, RotateCw, Scissors, ShieldCheck, Lock, Unlock } from 'lucide-react';
 import { useStudio, api } from './useStudio';
 import { uid, type Project } from './domain';
 import { Raster, transformRegion, type Region } from './engine';
 import { createTransitions } from './art';
-import { enforcePalette } from './workflows';
+import { enforcePalette, nearestColor } from './workflows';
+import { colorHex, colorNumber } from './domain';
 import { PixelCanvas, type Tool } from './components/PixelCanvas';
 import { Explorer } from './components/Explorer';
 import { Toolbar, Timeline, ZoomControls, toolKeys } from './components/Workspace';
@@ -20,6 +21,7 @@ export function App() {
   const [tool,setTool]=useState<Tool>('pencil'),[color,setColor]=useState('#e6ac58');
   const [grid,setGrid]=useState(false),[symmetry,setSymmetry]=useState(false),[brush,setBrush]=useState(1);
   const [onion,setOnion]=useState(false),[perfect,setPerfect]=useState(false),[zoom,setZoom]=useState<number|null>(null);
+  const [maskMode,setMaskMode]=useState(false);
   const [cursor,setCursor]=useState<{x:number;y:number}|null>(null);
   const [leftOpen,setLeftOpen]=useState(true),[rightOpen,setRightOpen]=useState(true);
   const [leftWidth,setLeftWidth]=useState(238),[rightWidth,setRightWidth]=useState(320);
@@ -28,6 +30,7 @@ export function App() {
   const [tilePreview,setTilePreview]=useState(false);
   const file=useRef<HTMLInputElement>(null),clipboard=useRef<{pixels:number[];w:number;h:number}|null>(null);
   useEffect(()=>{document.documentElement.dataset.theme=localStorage.getItem('pixel-theme')??'dark';},[]);
+  useEffect(()=>{setMaskMode(false);},[s.layer?.id]);
   const chooseWorkspace=(space:Workspace)=>{
     setWorkspace(space);setTilePreview(space==='Tileset');setZoom(null);
     if(space==='Tileset'||space==='Character') {
@@ -38,7 +41,20 @@ export function App() {
   const commitPixels=(pixels:number[])=>{
     if(!s.asset||!s.frame||!s.layer||s.frame.locked||s.layer.locked)return;
     const layerId=s.layer.id;
-    s.editAsset(a=>{const f=a.frames[s.frameIndex],l=f.layers.find(l=>l.id===layerId);if(l)l.pixels=pixels;});
+    s.editFrame(f=>{
+      const l=f.layers.find(l=>l.id===layerId);
+      if(l) {
+        if(maskMode)l.mask=pixels.map(v=>v?1:0);
+        else {
+          const cache=new Map<number,number>();
+          l.pixels=s.project.rules.strictPalette?pixels.map((v,i)=>{
+            if(v===l.pixels[i])return v;
+            if(!cache.has(v))cache.set(v,nearestColor(v,s.project.palette));
+            return cache.get(v)!;
+          }):pixels;
+        }
+      }
+    });
   };
   const regionAction=(action:'copy'|'cut'|'paste'|'flipX'|'flipY'|'rotate')=>{
     if(!s.asset||!s.layer||s.layer.locked||s.frame?.locked)return;
@@ -92,7 +108,7 @@ export function App() {
       setDialog(null);setImportImage(f);
     } catch(err){s.setNotice((err as Error).message);}
   };
-  const onProject=(p:Project)=>{s.install(p);setWorkspace('Sprite editor');setTilePreview(false);};
+  const onProject=(p:Project,savePrevious=true)=>{s.install(p,savePrevious);setWorkspace('Sprite editor');setTilePreview(false);};
   const asset=s.asset;
   return <div className="app-shell">
     <header className="topbar">
@@ -105,7 +121,12 @@ export function App() {
       <IconButton icon={Settings2} label="Project settings" onClick={()=>setDialog('settings')}/>
     </header>
     <main className="studio-layout" style={{gridTemplateColumns:(leftOpen?leftWidth+'px 4px ':'')+'minmax(0, 1fr) '+(rightOpen?'4px '+rightWidth+'px':'')}}>
-      {leftOpen&&<><Explorer studio={s} color={color} setColor={setColor} onNew={()=>setDialog('newAsset')} onPalette={()=>setDialog('palette')} onAssetMenu={a=>{s.selectAsset(a);setDialog('asset');}}/>
+      {leftOpen&&<><Explorer studio={s} color={color} setColor={setColor} onNew={()=>setDialog('newAsset')} onPalette={()=>setDialog('palette')} onAssetMenu={a=>{s.selectAsset(a);setDialog('asset');}}
+        maskMode={maskMode} onMask={()=>{
+          if(!s.layer||s.layer.locked||s.frame?.locked)return;
+          if(!s.layer.mask) {const id=s.layer.id;s.editAsset(a=>{a.frames[s.frameIndex].layers.find(l=>l.id===id)!.mask=Array(a.width*a.height).fill(1);});}
+          setMaskMode(v=>!v);
+        }}/>
         <div className="resize-handle" onPointerDown={e=>resize('left',e)}/></>}
       <section className="workspace">
         <nav className="workspace-tabs" aria-label="Workspaces">
@@ -121,6 +142,8 @@ export function App() {
             <IconButton icon={Settings2} label="Asset properties" onClick={()=>setDialog('asset')}/></div>
         </div>
         <Toolbar studio={s} tool={tool} setTool={setTool} grid={grid} setGrid={setGrid} symmetry={symmetry} setSymmetry={setSymmetry} brush={brush} setBrush={setBrush}/>
+        {maskMode&&<div className="context-bar"><span>Editing layer mask</span><button onClick={()=>setMaskMode(false)}>Done</button>
+          <button onClick={()=>{const id=s.layer!.id;s.editAsset(a=>{delete a.frames[s.frameIndex].layers.find(l=>l.id===id)!.mask;});setMaskMode(false);}}>Remove mask</button></div>}
         {(workspace==='Animation'||workspace==='Tileset'||workspace==='Character')&&<div className="context-bar">
           {workspace==='Animation'?<>
             <label><input type="checkbox" checked={onion} onChange={e=>setOnion(e.target.checked)}/> Onion skin</label>
@@ -139,8 +162,9 @@ export function App() {
         <div className="stage-wrap" onContextMenu={e=>{e.preventDefault();setMenu({x:e.clientX,y:e.clientY});}}>
           <div className="stage-label"><span className="stage-dot"/> Canvas</div>
           <PixelCanvas asset={asset} frameIndex={s.frameIndex} layerId={s.layer?.id??''} tool={tool} color={color} grid={grid}
-            zoom={zoom} symmetry={symmetry} brush={brush} pixelPerfect={perfect} onion={onion} selection={s.selection}
-            onSelection={s.setSelection} onColor={setColor} onCommit={commitPixels} onCursor={setCursor} tilePreview={workspace==='Tileset'&&tilePreview}/>
+            zoom={zoom} symmetry={symmetry} brush={brush} pixelPerfect={perfect} onion={onion} selection={s.selection} maskMode={maskMode}
+            onSelection={s.setSelection} onColor={c=>setColor(s.project.rules.strictPalette?colorHex(nearestColor(colorNumber(c),s.project.palette)):c)}
+            onCommit={commitPixels} onCursor={setCursor} tilePreview={workspace==='Tileset'&&tilePreview}/>
           <div className="stage-zoom"><ZoomControls zoom={zoom} setZoom={setZoom}/></div>
         </div>
         <Timeline studio={s} compact={workspace==='Sprite editor'}/></>:<div className="empty-workspace"><ImageIcon size={32}/><h1>Your project is empty</h1>
@@ -158,10 +182,14 @@ export function App() {
     <input ref={file} type="file" hidden accept=".json,.png,.gif,.webp,.jpg,.jpeg" onChange={e=>void importFile(e)}/>
     {dialog&&<Dialogs key={dialog} dialog={dialog} studio={s} close={()=>setDialog(null)} open={setDialog} onImport={()=>file.current?.click()} onProject={onProject}/>}
     {importImage&&<ImportImage file={importImage} studio={s} close={()=>setImportImage(null)}/>}
-    {menu&&<><div className="menu-dismiss" onClick={()=>setMenu(null)}/><div className="context-menu" style={{left:Math.min(menu.x,window.innerWidth-190),top:Math.min(menu.y,window.innerHeight-225)}}>
+    {menu&&<><div className="menu-dismiss" onClick={()=>setMenu(null)}/><div className="context-menu" style={{left:Math.min(menu.x,window.innerWidth-190),top:Math.min(menu.y,window.innerHeight-265)}}>
       {([['copy','Copy',Copy],['cut','Cut',Scissors],['paste','Paste',ClipboardPaste],['flipX','Flip horizontal',FlipHorizontal2],['flipY','Flip vertical',FlipVertical2],['rotate','Rotate 90°',RotateCw]] as const).map(([id,label,Icon])=>
         <button key={id} onClick={()=>regionAction(id)}><Icon size={15}/>{label}</button>)}
       <button onClick={()=>{setTool('select');setMenu(null);}}><SquareDashedMousePointer size={15}/> Select region</button>
+      {s.selection&&<button onClick={()=>{const region=s.selection!;s.editAsset(a=>{a.lockedRegions=[...(a.lockedRegions??[]),region].slice(-100);});setMenu(null);}}>
+        <Lock size={15}/> Lock selected region
+      </button>}
+      {!!asset?.lockedRegions?.length&&<button onClick={()=>{s.editAsset(a=>{a.lockedRegions=[];});setMenu(null);}}><Unlock size={15}/> Clear region locks</button>}
     </div></>}
     {s.notice&&<div className="toast" role="status">{s.notice}<IconButton icon={X} label="Dismiss notice" onClick={()=>s.setNotice('')}/></div>}
   </div>;

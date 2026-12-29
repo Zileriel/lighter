@@ -1,6 +1,6 @@
 export type Point = { x: number; y: number };
 export type AssetKind = 'sprite' | 'character' | 'tileset' | 'effect';
-export type Layer = { id: string; name: string; visible: boolean; locked: boolean; pixels: number[] };
+export type Layer = { id: string; name: string; visible: boolean; locked: boolean; pixels: number[]; mask?:number[] };
 export type Frame = { id: string; duration: number; direction: string; locked: boolean; layers: Layer[]; tileMask?: number };
 export type Identity = {
   id: string; description: string; palette: string[]; proportions: string;
@@ -10,6 +10,7 @@ export type Asset = {
   id: string; name: string; kind: AssetKind; width: number; height: number;
   frames: Frame[]; identity: Identity; style: string; perspective: string;
   tags: string[]; tileSize?: number; revisions: { date: string; label: string }[];
+  lockedRegions?: {x:number;y:number;w:number;h:number}[];
 };
 export type Project = {
   version: 1; id: string; name: string; updated: string; assets: Asset[];
@@ -52,7 +53,7 @@ export function composite(frame: Frame, size: number): number[] {
   const result = Array(size).fill(0) as number[];
   for (const layer of frame.layers) {
     if (!layer.visible) continue;
-    for (let i = 0; i < size; i++) if (layer.pixels[i]) result[i] = layer.pixels[i];
+    for (let i = 0; i < size; i++) if (layer.pixels[i] && (!layer.mask || layer.mask[i])) result[i] = layer.pixels[i];
   }
   return result;
 }

@@ -1,16 +1,17 @@
 import { useEffect, useState, type ChangeEvent } from 'react';
 import { Download, FolderOpen, FilePlus2, Copy, Upload, Trash2, Check } from 'lucide-react';
 import { DEFAULT_PALETTE, PALETTES, makeFrame, uid, type Asset, type AssetKind, type Project } from '../domain';
-import { summarizeColors } from '../workflows';
+import { enforcePalette, summarizeColors } from '../workflows';
 import { api, type ProjectSummary, type Studio } from '../useStudio';
 import { Modal } from './UI';
 export type Dialog='projects'|'history'|'newProject'|'newAsset'|'asset'|'palette'|'settings'|'export'|null;
-type Props={dialog:Exclude<Dialog,null>;studio:Studio;close:()=>void;open:(d:Dialog)=>void;onImport:()=>void;onProject:(p:Project)=>void};
+type Props={dialog:Exclude<Dialog,null>;studio:Studio;close:()=>void;open:(d:Dialog)=>void;onImport:()=>void;onProject:(p:Project,savePrevious?:boolean)=>void};
 export function Dialogs({dialog,studio:s,close,open,onImport,onProject}:Props) {
   const [name,setName]=useState(dialog==='asset'?s.asset?.name??'':dialog==='settings'?s.project.name:'');
   const [width,setWidth]=useState(32),[height,setHeight]=useState(32),[kind,setKind]=useState<AssetKind>('sprite');
   const [tags,setTags]=useState(s.asset?.tags.join(', ')??'');
   const [palette,setPalette]=useState(s.project.palette.join('\n')),[strict,setStrict]=useState(s.project.rules.strictPalette);
+  const [remap,setRemap]=useState(false);
   const [style,setStyle]=useState(s.project.rules.style),[light,setLight]=useState(s.project.rules.lighting);
   const [projects,setProjects]=useState<ProjectSummary[]>([]),[error,setError]=useState('');
   const [history,setHistory]=useState<{id:string;date:string}[]>([]);
@@ -26,7 +27,7 @@ export function Dialogs({dialog,studio:s,close,open,onImport,onProject}:Props) {
   const savePalette=()=>{
     const colors=[...new Set(palette.split(/[\s,]+/).filter(Boolean).map(c=>c.toLowerCase()))];
     if(!colors.length||colors.length>256||colors.some(c=>!/^#[0-9a-f]{6}$/.test(c))) {setError('Enter 1–256 hex colors, one per line.');return;}
-    s.commit(p=>{p.palette=colors;p.rules.strictPalette=strict;});close();
+    s.commit(p=>{p.palette=colors;p.rules.strictPalette=strict;if(remap)p.assets.forEach(a=>enforcePalette(a,colors));});close();
   };
   const exportFile=async()=>{
     if(!s.asset)return;setExporting(true);setError('');
@@ -51,7 +52,7 @@ export function Dialogs({dialog,studio:s,close,open,onImport,onProject}:Props) {
           try {
             if(p.id===s.project.id) {
               const empty:Project={...structuredClone(s.project),id:uid(),name:'Untitled project',assets:[],conversations:[],updated:new Date().toISOString()};
-              await api.put(empty);onProject(empty);
+              await api.put(empty);onProject(empty,false);
             }
             await api.json('/api/projects/'+p.id,{method:'DELETE'});setProjects(list=>list.filter(x=>x.id!==p.id));
           } catch(e){setError((e as Error).message);}
@@ -113,6 +114,7 @@ export function Dialogs({dialog,studio:s,close,open,onImport,onProject}:Props) {
         for(const line of text.split(/\r?\n/)){const m=line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)/);if(m&&m.slice(1).every(n=>+n<=255))colors.push('#'+m.slice(1).map(n=>(+n).toString(16).padStart(2,'0')).join(''));}if(colors.length)setPalette(colors.join('\n'));else setError('No RGB colors found.');
       }}/></label></div>
     <label className="check-label"><input type="checkbox" checked={strict} onChange={e=>setStrict(e.target.checked)}/> Enforce palette on generated artwork</label>
+    <label className="check-label"><input type="checkbox" checked={remap} onChange={e=>setRemap(e.target.checked)}/> Remap existing project artwork</label>
     {error&&<p className="error">{error}</p>}<button className="primary full" onClick={savePalette}>Save palette</button>
   </div></Modal>;
   if(dialog==='settings')return <Modal title="Project settings" onClose={close}><form className="dialog-body" onSubmit={e=>{

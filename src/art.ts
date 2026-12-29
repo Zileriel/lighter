@@ -169,6 +169,28 @@ export function building(r:Raster,iso=true) {
     b('gold',6,22,5,5);b('gold',22,22,4,5);
   }
 }
+export function projectedBuilding(r:Raster,azimuth:number,elevation:number,ratio:number) {
+  const {p}=painter(r),a=azimuth*Math.PI/180,e=elevation*Math.PI/180;
+  type XYZ=[number,number,number];
+  const raw=([x,y,z]:XYZ):XY=>[(x*Math.cos(a)-y*Math.sin(a))*ratio,(x*Math.sin(a)+y*Math.cos(a))*Math.sin(e)-z*Math.cos(e)];
+  const corners:XYZ[]=[];
+  for(const x of [-1,1])for(const y of [-.85,.85])for(const z of [0,1.3])corners.push([x,y,z]);
+  const bounds=[...corners,[-1,0,1.9],[1,0,1.9] as XYZ].map(v=>raw(v as XYZ));
+  const minX=Math.min(...bounds.map(v=>v[0])),maxX=Math.max(...bounds.map(v=>v[0]));
+  const minY=Math.min(...bounds.map(v=>v[1])),maxY=Math.max(...bounds.map(v=>v[1]));
+  const project=(v:XYZ):XY=>{const [x,y]=raw(v);return [Math.round(16+((x-minX)/(maxX-minX||1)-.5)*28*Math.min(1,ratio/1.5)),Math.round(3+(y-minY)/(maxY-minY||1)*34)];};
+  const face=(tone:Tone,pts:XYZ[])=>p(tone,pts.map(project));
+  const x=Math.sin(a)>=0?1:-1,y=Math.cos(a)>=0 ? .85 : -.85;
+  face('ink',[[-1,y,0],[1,y,0],[1,y,1.3],[-1,y,1.3]]);
+  face('leather',[[-.92,y,.08],[.92,y,.08],[.92,y,1.23],[-.92,y,1.23]]);
+  face('ink',[[x,-.85,0],[x,.85,0],[x,.85,1.3],[x,-.85,1.3]]);
+  face('brown',[[x,-.78,.08],[x,.78,.08],[x,.78,1.23],[x,-.78,1.23]]);
+  face('ink',[[-.25,y,0],[.25,y,0],[.25,y,.85],[-.25,y,.85]]);
+  face('gold',[[-.78,y,.52],[-.48,y,.52],[-.48,y,.92],[-.78,y,.92]]);
+  face('gold',[[x,-.34,.5],[x,.05,.5],[x,.05,.92],[x,-.34,.92]]);
+  face('wine',[[-1,-.85,1.3],[1,-.85,1.3],[1,0,1.9],[-1,0,1.9]]);
+  face('red',[[-1,.85,1.3],[1,.85,1.3],[1,0,1.9],[-1,0,1.9]]);
+}
 export function creature(r:Raster) {
   const {p,l,b,e}=painter(r);
   p('ink',[[3,28],[8,25],[12,20],[15,15],[23,15],[26,21],[27,29],[24,34],[13,35],[8,31],[4,32],[1,29]]);
@@ -314,7 +336,7 @@ function fit(r:Raster, draw:(r:Raster)=>void, bw=32,bh=40) {
   }
   draw(new Geometry(bw,bh,r.pixels));
 }
-export type ArtOptions={style:string;perspective:string;motion:string;directional?:boolean};
+export type ArtOptions={style:string;perspective:string;motion:string;directional?:boolean;projection?:{azimuth:number;elevation:number;ratio:number}};
 export function createAsset(name:string, kind:AssetKind, width:number, height:number, motif:string, count=1, directions=['South'],options?:ArtOptions): Asset {
   const frames:Frame[]=[];
   for(const direction of directions) for(let i=0;i<count;i++) {
@@ -325,11 +347,31 @@ export function createAsset(name:string, kind:AssetKind, width:number, height:nu
     else if(motif==='crystal') fit(r,crystal,32,36);
     else if(motif==='sword') fit(r,sword,32,36);
     else if(motif==='tree') fit(r,tree,32,40);
-    else if(motif==='building') fit(r,rr=>building(rr,!options||/iso|dimetric|three.quarter|angled|oblique/i.test(options.perspective)),32,40);
+    else if(motif==='building') fit(r,rr=>{
+      if(options && /custom|dimetric|oblique|top.down|overhead/i.test(options.perspective)) {
+        const p=options.projection??{azimuth:45,elevation:/top|overhead/i.test(options.perspective)?90:30,ratio:1};
+        projectedBuilding(rr,p.azimuth,p.elevation,p.ratio);
+      } else building(rr,!options||/iso|three.quarter|angled/i.test(options.perspective));
+    },32,40);
     else if(motif==='creature') fit(r,creature,32,40);
     else if(motif==='chest') fit(r,chest,32,36);
     else if(options) fit(r,rr=>{
       if(/^(top.down|overhead)$/i.test(options.perspective)) {f.direction='Overhead';knightOverhead(rr,i/count);}
+      else if(options.perspective==='Custom' && options.projection && !options.directional) {
+        const {azimuth,elevation,ratio}=options.projection;
+        if(elevation>=70) {f.direction='Overhead';knightOverhead(rr,i/count);}
+        else {
+          const direction=azimuth>=135&&azimuth<225?'North':azimuth>=225&&azimuth<315?'West':azimuth>=45&&azimuth<135?'East':'South';
+          const sx=Math.min(1,ratio/1.5),shear=(elevation-30)/180;
+          const map=(x:number,y:number):XY=>[Math.round(16+(x-16)*sx),Math.round(y+(x-16)*shear)];
+          class Projection extends Raster {
+            override polygon(pts:{x:number;y:number}[],c:number) {rr.polygon(pts.map(q=>{const [x,y]=map(q.x,q.y);return {x,y};}),c);}
+            override line(x:number,y:number,a:number,b:number,c:number) {const s=map(x,y),e=map(a,b);rr.line(s[0],s[1],e[0],e[1],c);}
+            override rect(x:number,y:number,w:number,h:number,c:number) {this.polygon([{x,y},{x:x+w-1,y},{x:x+w-1,y:y+h-1},{x,y:y+h-1}],c);}
+          }
+          f.direction=direction;knightView(new Projection(32,40,rr.pixels),direction,i/count,options.motion);
+        }
+      }
       else {
         const view=directions.length===1 && !options.directional ? /rear/i.test(options.perspective)?'North':/front/i.test(options.perspective)?'South':
           /side/i.test(options.perspective)?'East':/isometric|dimetric|three.quarter|angled|oblique/i.test(options.perspective)?'Southeast':direction : direction;

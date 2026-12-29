@@ -5,11 +5,12 @@ import { analyze, Raster, validateAsset, type DrawCommand } from '../src/engine'
 import { animateAsset, applyRevision, enforcePalette, localGenerate, paletteCommands, type Activity, type GenerationRequest, type GenerationResult } from '../src/workflows';
 import { commandSchema } from './schema';
 import { framePng } from './render';
+import { executeTools } from './tools';
 
 type Emit=(event:Activity)=>void;
 const hex=z.string().regex(/^#[0-9a-f]{6}$/i);
 const commandWire=z.object({
-  type:z.enum(['pixel','line','rect','ellipse','polygon','fill','replace']),
+  type:z.enum(['pixel','line','rect','ellipse','polygon','curve','pattern','outline','fill','replace']),
   x:z.number().int(),y:z.number().int(),x2:z.number().int(),y2:z.number().int(),
   w:z.number().int(),h:z.number().int(),points:z.array(z.object({x:z.number().int(),y:z.number().int()})).max(64),
   color:hex,from:hex
@@ -17,7 +18,7 @@ const commandWire=z.object({
 const wireResponse=z.object({name:z.string().min(1).max(100),issues:z.array(z.string().max(200)).max(20),commands:z.array(commandWire).max(400)});
 const pointSchema={type:'object',properties:{x:{type:'integer'},y:{type:'integer'}},required:['x','y'],additionalProperties:false};
 const wireProperties={
-  type:{type:'string',enum:['pixel','line','rect','ellipse','polygon','fill','replace']},
+  type:{type:'string',enum:['pixel','line','rect','ellipse','polygon','curve','pattern','outline','fill','replace']},
   x:{type:'integer'},y:{type:'integer'},x2:{type:'integer'},y2:{type:'integer'},w:{type:'integer'},h:{type:'integer'},
   points:{type:'array',items:pointSchema},color:{type:'string'},from:{type:'string'}
 };
@@ -31,7 +32,8 @@ function decodeCommand(c:z.infer<typeof commandWire>): DrawCommand | null {
   const candidate=type==='pixel'||type==='fill'?{type,x,y,color}
     :type==='line'?{type,x,y,x2,y2,color}
     :type==='rect'||type==='ellipse'?{type,x,y,w,h,color}
-    :type==='polygon'?{type,points,color}:{type,from,color};
+    :type==='polygon'||type==='curve'?{type,points,color}:type==='outline'?{type,color}:
+      type==='pattern'?{type,x,y,w,h,from,color}:{type,from,color};
   const parsed=commandSchema.safeParse(candidate); return parsed.success?parsed.data:null;
 }
 function imageInput(asset:Asset, frame?:Frame) {
@@ -110,16 +112,17 @@ export async function runAgent(req:GenerationRequest, emit:Emit, signal:AbortSig
   };
   const brief='Request: '+req.prompt+'\nCanvas: '+req.width+' by '+req.height+
     '. Style: '+req.style+'. Perspective: '+req.perspective+'. Palette: '+req.palette.join(', ')+
-    '. Strict palette: '+req.strict+'. Direction: '+req.directions[0]+'.';
+    '. Strict palette: '+req.strict+'. Lighting: '+(req.lighting??'Upper left')+'. Direction: '+req.directions[0]+'.'+
+    (req.projection?' Projection: '+JSON.stringify(req.projection)+'.':'');
   let asset:Asset;
   if(req.operation==='create') {
     stage('Drawing','Building the silhouette, materials and details.');
-    const plan=await call(brief+' Create a complete drawing program on a transparent canvas.');
+    const plan=await call(brief+' Create a complete drawing program on a transparent canvas. Use any supplied reference for style and identity.',req.reference);
     asset=createAsset(plan.name,req.kind,req.width,req.height,'potion');
     asset.identity.features=[req.prompt.slice(0,100)];asset.identity.description=req.prompt.slice(0,500);asset.identity.palette=[...req.palette];
     asset.frames[0].layers[0].pixels.fill(0);
-    const raster=new Raster(asset.width,asset.height,asset.frames[0].layers[0].pixels);
-    plan.commands.forEach(c=>raster.execute(c)); notes.push(...plan.issues);
+    asset=executeTools(asset,[{tool:'draw',frame:0,layerId:asset.frames[0].layers[0].id,commands:plan.commands}],req.strict?req.palette:undefined).asset;
+    notes.push(...plan.issues);
     asset.style=req.style; asset.perspective=req.perspective;
   } else {
     if(!req.source) throw new Error('Choose a source asset first.');
@@ -131,11 +134,11 @@ export async function runAgent(req:GenerationRequest, emit:Emit, signal:AbortSig
     const target=asset.frames[req.frameIndex??0];
     if(!target) throw new Error('The selected frame does not exist.');
     const single={...asset,frames:[target]};
-    const revised=applyRevision(single,req.strict?paletteCommands(plan.commands,req.palette):plan.commands,req.region,req.lockedColors);
+    const revised=applyRevision(single,req.strict?paletteCommands(plan.commands,req.palette):plan.commands,req.region,req.lockedColors,req.layerId);
     asset.frames[req.frameIndex??0]=revised.frames[0];notes.push(...plan.issues);
   } else {
     stage('Animating','Constructing coordinated poses from the shared artwork.');
-    asset=animateAsset(asset,req.frames,req.directions,req.motion,req.fps);
+    asset=animateAsset(asset,req.frames,req.directions,req.motion,req.fps,req.operation==='animate'?req.frameIndex??0:0);
     // Directional views are separately drawn against the same visual reference.
     if(req.directions.length>1) {
       const base=structuredClone(asset);
@@ -159,7 +162,8 @@ export async function runAgent(req:GenerationRequest, emit:Emit, signal:AbortSig
     notes.push(...critique.issues);
     if(!critique.commands.length) break;
     stage('Revising','Testing targeted corrections against the previous version.');
-    const candidate=applyRevision(asset,critique.commands,req.region,req.lockedColors);
+    const candidate=structuredClone(asset);
+    candidate.frames[0]=applyRevision({...candidate,frames:[candidate.frames[0]]},critique.commands,req.region,req.lockedColors).frames[0];
     if(req.strict) enforcePalette(candidate,req.palette);
     const score=quality(candidate,req);
     if(score>=best && score>0) {asset=candidate;best=score;} else {notes.push('A revision was discarded after technical review.');break;}

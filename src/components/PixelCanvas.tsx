@@ -14,14 +14,15 @@ export function Thumbnail({asset,frame=0,className=''}:{asset:Asset;frame?:numbe
 type Props={
   asset:Asset; frameIndex:number; layerId:string; tool:Tool; color:string; grid:boolean; zoom:number|null;
   symmetry:boolean; brush:number; pixelPerfect:boolean; onion:boolean; selection:Region|null;
+  maskMode:boolean;
   onSelection:(r:Region|null)=>void; onColor:(c:string)=>void; onCommit:(pixels:number[])=>void;
   onCursor:(p:{x:number;y:number}|null)=>void; tilePreview:boolean;
 };
 export function PixelCanvas(props:Props) {
-  const {asset,frameIndex,layerId,tool,color,grid,zoom,symmetry,brush,pixelPerfect,onion,selection,onSelection,onColor,onCommit,onCursor,tilePreview}=props;
+  const {asset,frameIndex,layerId,tool,color,grid,zoom,symmetry,brush,pixelPerfect,onion,selection,onSelection,onColor,onCommit,onCursor,tilePreview,maskMode}=props;
   const stage=useRef<HTMLDivElement>(null), canvas=useRef<HTMLCanvasElement>(null);
   const [size,setSize]=useState({w:600,h:450}), [draft,setDraft]=useState<number[]|null>(null);
-  const stroke=useRef<{start:{x:number;y:number};last:{x:number;y:number};base:number[];pixels:number[];selection?:Region;pan?:{x:number;y:number;left:number;top:number}}|null>(null);
+  const stroke=useRef<{start:{x:number;y:number};last:{x:number;y:number};previous?:{x:number;y:number};base:number[];pixels:number[];selection?:Region;pan?:{x:number;y:number;left:number;top:number}}|null>(null);
   const frame=asset.frames[frameIndex]??asset.frames[0];
   const layer=frame.layers.find(l=>l.id===layerId)??frame.layers[frame.layers.length-1];
   const fit=Math.max(1,Math.floor(Math.min((size.w-64)/asset.width,(size.h-16)/asset.height)));
@@ -36,7 +37,7 @@ export function PixelCanvas(props:Props) {
     const pixels=composite(frame,asset.width*asset.height);
     if(draft) {
       const copy=structuredClone(frame),target=copy.layers.find(l=>l.id===layer.id);
-      if(target)target.pixels=draft;
+      if(target) {if(maskMode)target.mask=draft.map(v=>v?1:0);else target.pixels=draft;}
       pixels.splice(0,pixels.length,...composite(copy,asset.width*asset.height));
     }
     if(onion && frameIndex>0) {
@@ -45,16 +46,21 @@ export function PixelCanvas(props:Props) {
       prev.forEach((v,i)=>{if(v&&!pixels[i]){bytes[i*4]=180;bytes[i*4+1]=130;bytes[i*4+2]=240;bytes[i*4+3]=80;}});
       ctx.putImageData(new ImageData(bytes,asset.width,asset.height),0,0);
     } else ctx.putImageData(new ImageData(pixelBytes(pixels),asset.width,asset.height),0,0);
-  },[asset,frame,frameIndex,layer.id,draft,onion]);
+  },[asset,frame,frameIndex,layer.id,draft,onion,maskMode]);
   const point=(e:ReactPointerEvent<HTMLCanvasElement>)=>{
     const rect=e.currentTarget.getBoundingClientRect();
     return {x:Math.max(0,Math.min(asset.width-1,Math.floor((e.clientX-rect.left)/rect.width*asset.width))),
       y:Math.max(0,Math.min(asset.height-1,Math.floor((e.clientY-rect.top)/rect.height*asset.height)))};
   };
   const paint=(r:Raster,x:number,y:number)=>{
-    const value=tool==='eraser'?0:colorNumber(color),offset=Math.floor((brush-1)/2);
+    const value=tool==='eraser'?0:maskMode?1:colorNumber(color),offset=Math.floor((brush-1)/2);
     r.rect(x-offset,y-offset,brush,brush,value);
     if(symmetry)r.rect(asset.width-1-x-offset,y-offset,brush,brush,value);
+  };
+  const clip=(pixels:number[],base:number[],q?:Region)=>{
+    if(!q)return;
+    for(let y=0;y<asset.height;y++)for(let x=0;x<asset.width;x++)
+      if(x<q.x||y<q.y||x>=q.x+q.w||y>=q.y+q.h)pixels[y*asset.width+x]=base[y*asset.width+x];
   };
   const down=(e:ReactPointerEvent<HTMLCanvasElement>)=>{
     if(e.button===1 || e.altKey) {
@@ -70,10 +76,11 @@ export function PixelCanvas(props:Props) {
     }
     if(frame.locked || layer.locked) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    const base=[...layer.pixels], pixels=[...base],r=new Raster(asset.width,asset.height,pixels);
+    const base=maskMode?[...(layer.mask??Array(asset.width*asset.height).fill(1))]:[...layer.pixels], pixels=[...base],r=new Raster(asset.width,asset.height,pixels);
     stroke.current={start:p,last:p,base,pixels,selection:selection??undefined};
     if(tool==='pencil'||tool==='eraser')paint(r,p.x,p.y);
-    if(tool==='fill')r.fill(p.x,p.y,colorNumber(color));
+    if(tool==='fill')r.fill(p.x,p.y,maskMode?1:colorNumber(color));
+    clip(pixels,base,selection??undefined);
     setDraft([...pixels]);
   };
   const move=(e:ReactPointerEvent<HTMLCanvasElement>)=>{
@@ -87,27 +94,38 @@ export function PixelCanvas(props:Props) {
     if(!['pencil','eraser','fill'].includes(tool)) s.pixels=[...s.base];
     const r=new Raster(asset.width,asset.height,s.pixels);
     if(tool==='pencil'||tool==='eraser') {
-      const dx=p.x-s.last.x,dy=p.y-s.last.y;
-      if(!(pixelPerfect && Math.abs(dx)===1 && Math.abs(dy)===1)) {
-        const n=Math.max(Math.abs(dx),Math.abs(dy),1);
-        for(let i=1;i<=n;i++)paint(r,Math.round(s.last.x+dx*i/n),Math.round(s.last.y+dy*i/n));
-      } else paint(r,p.x,p.y);
-    } else if(tool==='line') r.line(s.start.x,s.start.y,p.x,p.y,colorNumber(color));
+      const origin=s.last,dx=p.x-origin.x,dy=p.y-origin.y;
+      const n=Math.max(Math.abs(dx),Math.abs(dy),1);
+      for(let i=1;i<=n;i++) {
+        const next={x:Math.round(origin.x+dx*i/n),y:Math.round(origin.y+dy*i/n)},prev=s.previous,last=s.last;
+        if(pixelPerfect && brush===1 && !symmetry && prev &&
+          Math.abs(next.x-prev.x)===1 && Math.abs(next.y-prev.y)===1 &&
+          (next.x===last.x||next.y===last.y) && (prev.x===last.x||prev.y===last.y)) {
+          r.set(last.x,last.y,s.base[last.y*asset.width+last.x]);
+        }
+        paint(r,next.x,next.y);s.previous=last;s.last=next;
+      }
+    } else if(tool==='line') r.line(s.start.x,s.start.y,p.x,p.y,maskMode?1:colorNumber(color));
     else if(tool==='rect'||tool==='ellipse') {
       const x=Math.min(s.start.x,p.x),y=Math.min(s.start.y,p.y),w=Math.abs(p.x-s.start.x)+1,h=Math.abs(p.y-s.start.y)+1;
-      if(tool==='rect') r.rect(x,y,w,h,colorNumber(color));else r.ellipse(x,y,w,h,colorNumber(color));
+      if(tool==='rect') r.rect(x,y,w,h,maskMode?1:colorNumber(color));else r.ellipse(x,y,w,h,maskMode?1:colorNumber(color));
     } else if(tool==='move' && s.selection) transformRegion(r,s.selection,p.x-s.start.x,p.y-s.start.y,'move');
     s.last=p;
     if(s.selection && tool!=='move') {
-      const q=s.selection;
-      for(let y=0;y<asset.height;y++)for(let x=0;x<asset.width;x++)
-        if(x<q.x||y<q.y||x>=q.x+q.w||y>=q.y+q.h)s.pixels[y*asset.width+x]=s.base[y*asset.width+x];
+      clip(s.pixels,s.base,s.selection);
     }
     setDraft([...s.pixels]);
   };
   const up=()=>{
     const s=stroke.current;stroke.current=null;
-    if(s?.pixels.length && !s.pan && tool!=='select') onCommit(s.pixels);
+    if(s?.pixels.length && !s.pan && tool!=='select') {
+      onCommit(s.pixels);
+      if(tool==='move'&&s.selection) {
+        const q=s.selection;
+        onSelection({...q,x:Math.max(0,Math.min(asset.width-q.w,q.x+s.last.x-s.start.x)),
+          y:Math.max(0,Math.min(asset.height-q.h,q.y+s.last.y-s.start.y))});
+      }
+    }
     setDraft(null);
   };
   const canvasStyle={width:asset.width*scale,height:asset.height*scale};
@@ -117,6 +135,7 @@ export function PixelCanvas(props:Props) {
         <canvas ref={canvas} width={asset.width} height={asset.height} style={canvasStyle} className={'paint-canvas tool-'+tool}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-label="Pixel editing canvas" />
         {grid && scale>=3 && <div className="pixel-grid" style={{backgroundSize:scale+'px '+scale+'px'}} />}
+        {asset.lockedRegions?.map((r,i)=><div key={i} className="locked-region" style={{left:r.x*scale,top:r.y*scale,width:r.w*scale,height:r.h*scale}}/>)}
         {selection && <div className="selection-box" style={{left:selection.x*scale,top:selection.y*scale,width:selection.w*scale,height:selection.h*scale}} />}
       </div>
     </div>}

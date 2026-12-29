@@ -4,7 +4,7 @@ import type { Studio } from '../useStudio';
 import { DEFAULT_PALETTE, type AssetKind } from '../domain';
 import type { GenerationRequest } from '../workflows';
 const styles=['Classic RPG','Minimalist','Retro 8-bit','Retro 16-bit','Handheld','JRPG','Dark fantasy','Cozy','Cartoon','Detailed','Painterly','Limited palette','Monochrome','Dithered','Outlined','Outline-free','Custom'];
-const perspectives=['Side view','Front view','Rear view','Three-quarter','Top-down','Angled top-down','Isometric','Dimetric','Oblique'];
+const perspectives=['Side view','Front view','Rear view','Three-quarter','Top-down','Angled top-down','Overhead','Isometric','Dimetric','Oblique','Custom'];
 const directions4=['South','East','North','West'];
 const directions8=['South','Southeast','East','Northeast','North','Northwest','West','Southwest'];
 export function StudioPanel({studio:s}:{studio:Studio}) {
@@ -12,12 +12,14 @@ export function StudioPanel({studio:s}:{studio:Studio}) {
   const [kind,setKind]=useState<AssetKind>('character'),[width,setWidth]=useState(32),[height,setHeight]=useState(40);
   const [style,setStyle]=useState(s.project.rules.style),[customStyle,setCustomStyle]=useState(''),[perspective,setPerspective]=useState('Side view');
   const [frames,setFrames]=useState(1),[directionCount,setDirectionCount]=useState(1),[fps,setFps]=useState(8);
+  const [customDirections,setCustomDirections]=useState('South, East'),[azimuth,setAzimuth]=useState(45),[elevation,setElevation]=useState(30),[ratio,setRatio]=useState(1.5);
   const [provider,setProvider]=useState<'local'|'openai'>('local'),[model,setModel]=useState('gpt-4.1');
   const [iterations,setIterations]=useState(1),[maxTokens,setMaxTokens]=useState(6000);
   const [critiqueModel,setCritiqueModel]=useState(''),[timeout,setTimeoutSeconds]=useState(90),[retries,setRetries]=useState(1);
   const [cost,setCost]=useState(''),[inputRate,setInputRate]=useState(''),[outputRate,setOutputRate]=useState('');
   const [settingsOpen,setSettingsOpen]=useState(true),[advanced,setAdvanced]=useState(false);
   const [lockedColors,setLockedColors]=useState('');
+  const [referenceId,setReferenceId]=useState('');
   const changeOperation=(op:GenerationRequest['operation'])=>{setOperation(op);setFrames(op==='animate'?6:1);};
   const submit=()=>{
     if(!prompt.trim() || s.busy)return;
@@ -28,13 +30,17 @@ export function StudioPanel({studio:s}:{studio:Studio}) {
     const dirs=dirMatch?+dirMatch[1]:directionCount;
     const req:GenerationRequest={prompt:prompt.trim(),operation,width:operation==='create'&&dimensions?Math.max(1,Math.min(256,+dimensions[1])):operation==='create'?width:s.asset!.width,
       height:operation==='create'&&dimensions?Math.max(1,Math.min(256,+dimensions[2])):operation==='create'?height:s.asset!.height,kind:operation==='create'?kind:s.asset!.kind,
-      frames:operation==='edit'?1:frameMatch?Math.max(1,Math.min(16,+frameMatch[1])):frames,directions:dirs===8?directions8:dirs===4?directions4:['South'],
+      frames:operation==='edit'?1:frameMatch?Math.max(1,Math.min(16,+frameMatch[1])):frames,
+      directions:dirs===0?customDirections.split(',').map(d=>d.trim()).filter(Boolean).slice(0,8):dirs===8?directions8:dirs===4?directions4:dirs===2?['South','North']:[operation==='animate'?s.frame?.direction??'South':'South'],
       palette:s.project.palette,strict:s.project.rules.strictPalette,style:style==='Custom'?(customStyle||'Custom'):style,perspective,iterations,provider,model,maxTokens,lighting:s.project.rules.lighting,
       source:operation==='create'?undefined:s.asset,region:operation==='edit'?(s.selection??undefined):undefined,
-      frameIndex:operation==='edit'?s.frameIndex:undefined,
+      reference:operation==='create'?s.project.assets.find(a=>a.id===referenceId):undefined,
+      layerId:operation==='edit'?s.layer?.id:undefined,
+      frameIndex:operation!=='create'?s.frameIndex:undefined,
       lockedColors:lockedColors.split(/[ ,]+/).filter(c=>/^#[0-9a-f]{6}$/i.test(c)),fps,motion:prompt,
       ...(provider==='openai'?{critiqueModel:critiqueModel||undefined,timeoutSeconds:timeout,retries,
-        maxCost:cost?+cost:undefined,inputRate:inputRate?+inputRate:undefined,outputRate:outputRate?+outputRate:undefined}:{})};
+        maxCost:cost?+cost:undefined,inputRate:inputRate?+inputRate:undefined,outputRate:outputRate?+outputRate:undefined}:{}),
+      ...(perspective==='Custom'?{projection:{azimuth,elevation,ratio}}:{})};
     setPrompt('');void s.generate(req);
   };
   const suggestion=(text:string,op:GenerationRequest['operation'])=>{setPrompt(text);changeOperation(op);};
@@ -73,6 +79,11 @@ export function StudioPanel({studio:s}:{studio:Studio}) {
             {(['create','animate','edit'] as const).map(op=><button key={op} className={operation===op?'selected':''} onClick={()=>changeOperation(op)}>{op[0].toUpperCase()+op.slice(1)}</button>)}
           </div>
           {operation!=='create'&&<div className="source-label">Source <strong>{s.asset?.name??'No asset selected'}</strong></div>}
+          {operation==='create'&&<label>Style reference
+            <select value={referenceId} onChange={e=>setReferenceId(e.target.value)}>
+              <option value="">None</option>{s.project.assets.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </label>}
           <label>Asset type
             <select value={operation==='create'?kind:s.asset?.kind??kind} disabled={operation!=='create'} onChange={e=>setKind(e.target.value as AssetKind)}>
               <option value="character">Character</option><option value="sprite">Static sprite</option><option value="tileset">Tileset</option><option value="effect">Visual effect</option>
@@ -89,10 +100,16 @@ export function StudioPanel({studio:s}:{studio:Studio}) {
           <label>Perspective
             <select value={perspective} onChange={e=>setPerspective(e.target.value)}>{perspectives.map(v=><option key={v}>{v}</option>)}</select>
           </label>
+          {perspective==='Custom'&&<div className="advanced-fields">
+            <div className="field-pair"><label>Azimuth ° <input type="number" min={0} max={360} value={azimuth} onChange={e=>setAzimuth(Math.max(0,Math.min(360,+e.target.value)))}/></label>
+              <label>Elevation ° <input type="number" min={0} max={90} value={elevation} onChange={e=>setElevation(Math.max(0,Math.min(90,+e.target.value)))}/></label></div>
+            <label>Projection ratio <input type="number" min={.25} max={4} step={.25} value={ratio} onChange={e=>setRatio(Math.max(.25,Math.min(4,+e.target.value)))}/></label>
+          </div>}
           {operation!=='edit'&&<div className="field-pair">
             <label>Frames <input type="number" min={1} max={16} value={frames} onChange={e=>setFrames(Math.max(1,Math.min(16,+e.target.value||1)))}/></label>
-            <label>Directions <select value={directionCount} onChange={e=>setDirectionCount(+e.target.value)}><option value={1}>1</option><option value={4}>4</option><option value={8}>8</option></select></label>
+            <label>Directions <select value={directionCount} onChange={e=>setDirectionCount(+e.target.value)}><option value={1}>1</option><option value={2}>2</option><option value={4}>4</option><option value={8}>8</option><option value={0}>Custom</option></select></label>
           </div>}
+          {directionCount===0&&operation!=='edit'&&<label>Direction names <input value={customDirections} onChange={e=>setCustomDirections(e.target.value)} placeholder="South, East"/></label>}
           <button className="advanced-toggle" onClick={()=>setAdvanced(!advanced)}><ChevronDown size={13} className={!advanced?'collapsed':''}/> Provider & limits</button>
           {advanced&&<div className="advanced-fields">
             <label>Provider <select value={provider} onChange={e=>setProvider(e.target.value as 'local'|'openai')}>

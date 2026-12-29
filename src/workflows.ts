@@ -7,8 +7,10 @@ export type GenerationRequest = {
   directions: string[]; palette: string[]; strict: boolean; style: string; perspective: string;
   iterations: number; provider: 'local' | 'openai'; model: string; maxTokens: number;
   source?: Asset; region?: Region; lockedColors?: string[]; frameIndex?: number; fps: number; motion: string;
+  reference?:Asset; layerId?:string;
   critiqueModel?:string; timeoutSeconds?:number; retries?:number; maxCost?:number; inputRate?:number; outputRate?:number;
   lighting?:string;
+  projection?:{azimuth:number;elevation:number;ratio:number};
 };
 export type Activity = { stage: string; message: string };
 export type GenerationResult = { asset: Asset; notes: string[]; usage?: { input: number; output: number; cost?:number }; score: number };
@@ -42,8 +44,8 @@ export function localMotif(prompt: string): string | null {
   return null;
 }
 // Motion is derived from one approved frame, so color and equipment stay consistent.
-export function animateAsset(source: Asset, count: number, directions: string[], motion: string, fps: number): Asset {
-  const out=structuredClone(source), base=source.frames[0], frames:Frame[]=[];
+export function animateAsset(source: Asset, count: number, directions: string[], motion: string, fps: number,baseIndex=0): Asset {
+  const out=structuredClone(source), base=source.frames[baseIndex]??source.frames[0], frames:Frame[]=[];
   const w=source.width,h=source.height;
   const views=new Map<string,Asset>();
   for(const direction of directions) for(let i=0;i<count;i++) {
@@ -63,10 +65,14 @@ export function animateAsset(source: Asset, count: number, directions: string[],
         const v=original[y*w+x]; if(!v) continue;
         const action=motion.toLowerCase(),lower=y>h*.67;
         const amount=action.includes('idle')?0:Math.round(Math.sin(phase)*(w/(action.includes('run')?9:16)));
-        const dx=lower?amount*(x<w/2?1:-1):0;
+        const dx=source.kind==='character' && lower?amount*(x<w/2?1:-1):0;
         const strike=/attack|cast|swing|strike/.test(action) && x>w*.7 && y<h*.7 ? Math.max(0,Math.sin(phase)) : 0;
         const dy=Math.round((Math.cos(phase)-1)*(action.includes('heavy')?1.5:.65)+strike*h*.14);
         const reach=Math.round(strike*w*.13);
+        if(source.kind!=='character' && /water|wave|flow/.test(action) && v) {
+          const wave=Math.round(Math.sin(phase+y*.3));const nx=(x+wave+w)%w;
+          l.pixels[y*w+nx]=v;continue;
+        }
         const nx=x+dx+reach,ny=y+dy;
         if(nx>=0&&nx<w&&ny>=0&&ny<h) l.pixels[ny*w+nx]=v;
       }
@@ -76,18 +82,20 @@ export function animateAsset(source: Asset, count: number, directions: string[],
   out.frames=frames; return out;
 }
 export function paletteCommands(commands:DrawCommand[],palette:string[]):DrawCommand[] {
-  return commands.map(c=>({...c,color:colorHex(nearestColor(colorNumber(c.color),palette))}));
+  const map=(c:string)=>colorHex(nearestColor(colorNumber(c),palette));
+  return commands.map(c=>c.type==='pattern'?{...c,color:map(c.color),from:map(c.from)}:{...c,color:map(c.color)});
 }
-export function applyRevision(asset: Asset, commands: DrawCommand[], region?: Region, lockedColors: string[]=[]): Asset {
+export function applyRevision(asset: Asset, commands: DrawCommand[], region?: Region, lockedColors: string[]=[],layerId?:string): Asset {
   const out=structuredClone(asset), locked=new Set(lockedColors.map(colorNumber));
   for(const f of out.frames) {
     if(f.locked) continue;
-    const l=f.layers[f.layers.length-1]; if(!l || l.locked) continue;
+    const l=layerId?f.layers.find(l=>l.id===layerId):f.layers[f.layers.length-1]; if(!l || l.locked) continue;
     const before=[...l.pixels], r=new Raster(out.width,out.height,l.pixels);
     commands.forEach(c=>r.execute(c));
     for(let i=0;i<l.pixels.length;i++) {
       const x=i%out.width,y=Math.floor(i/out.width);
-      if(locked.has(before[i]) || (region && (x<region.x||y<region.y||x>=region.x+region.w||y>=region.y+region.h))) l.pixels[i]=before[i];
+      const protectedRegion=asset.lockedRegions?.some(q=>x>=q.x&&y>=q.y&&x<q.x+q.w&&y<q.y+q.h);
+      if(locked.has(before[i]) || protectedRegion || (region && (x<region.x||y<region.y||x>=region.x+region.w||y>=region.y+region.h))) l.pixels[i]=before[i];
     }
   }
   return out;
@@ -103,19 +111,29 @@ export function localGenerate(req: GenerationRequest): GenerationResult {
       const index=req.frameIndex??0,target=asset.frames[index];
       if(!target)throw new Error('The selected frame does not exist.');
       const color=req.strict?colorHex(nearestColor(colorNumber(match[1]),req.palette)):match[1];
-      asset.frames[index]=applyRevision({...asset,frames:[target]},[{type:'replace',from:match[0],color}],req.region,req.lockedColors).frames[0];
+      asset.frames[index]=applyRevision({...asset,frames:[target]},[{type:'replace',from:match[0],color}],req.region,req.lockedColors,req.layerId).frames[0];
     }
     else if(req.operation==='edit') throw new Error('Local edits require two hex colors, for example replace #70859a with #4f6077.');
-    else asset=animateAsset(req.source,req.frames,req.directions,req.motion||req.prompt,req.fps);
+    else {
+      if(req.directions.length>1 && !req.source.identity.features.includes('knight'))
+        throw new Error('Local directional animation requires a knight reference. Select OpenAI for other directional views.');
+      asset=animateAsset(req.source,req.frames,req.directions,req.motion||req.prompt,req.fps,req.frameIndex??0);
+    }
   } else {
     const name=req.prompt.slice(0,40).replace(/[.!?].*$/,'') || 'New asset';
     asset=req.kind==='tileset' && /transition|wang|autotil|bitmask/i.test(req.prompt)
       ?createTransitions(name,req.width,req.height)
-      :createAsset(name,req.kind,req.width,req.height,motif!,req.frames,req.directions,{style:req.style,perspective:req.perspective,motion:req.motion||req.prompt});
+      :createAsset(name,req.kind,req.width,req.height,motif!,req.frames,req.directions,{style:req.style,perspective:req.perspective,motion:req.motion||req.prompt,projection:req.projection});
+    if(req.directions.length>1 && motif!=='knight' && req.kind!=='tileset')
+      throw new Error('Local directional views are available for knights. Select OpenAI for other assets.');
     asset.style=req.style; asset.perspective=req.perspective;
     if(req.kind==='tileset')asset.tileSize=Math.min(req.width,req.height);
     asset.identity.palette=[...req.palette];
     asset.identity.lighting=req.lighting??'Upper left';
+    if(req.reference?.identity.palette.length) {
+      enforcePalette(asset,req.reference.identity.palette);
+      asset.identity.palette=[...req.reference.identity.palette];
+    }
     applyStyle(asset,req.style);
     if(req.lighting && req.lighting!=='Upper left')relight(asset,req.lighting);
   }

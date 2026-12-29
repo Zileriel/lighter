@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Box, ChevronDown, Copy, Eye, EyeOff, FolderOpen, Layers, Lock, LockKeyhole, MoreHorizontal, Plus, SlidersHorizontal, Trash2, Unlock, UserRound, Image, Grid2X2, Sparkles, ArrowUp, ArrowDown } from 'lucide-react';
+import { Box, ChevronDown, Copy, Eye, EyeOff, FolderOpen, Layers, Lock, LockKeyhole, MoreHorizontal, Plus, SlidersHorizontal, Trash2, Unlock, UserRound, Image, Grid2X2, Sparkles, ArrowUp, ArrowDown, Scan, Merge } from 'lucide-react';
 import { PALETTES, type Asset, type AssetKind } from '../domain';
 import type { Studio } from '../useStudio';
 import { Thumbnail } from './PixelCanvas';
@@ -8,13 +8,14 @@ const groups:{kind:AssetKind;label:string;icon:typeof Box}[]=[
   {kind:'character',label:'Characters',icon:UserRound},{kind:'sprite',label:'Sprites',icon:Image},
   {kind:'tileset',label:'Tilesets',icon:Grid2X2},{kind:'effect',label:'Effects',icon:Sparkles},
 ];
-type Props={studio:Studio;color:string;setColor:(c:string)=>void;onNew:()=>void;onPalette:()=>void;onAssetMenu:(a:Asset)=>void};
-export function Explorer({studio:s,color,setColor,onNew,onPalette,onAssetMenu}:Props) {
+type Props={studio:Studio;color:string;setColor:(c:string)=>void;onNew:()=>void;onPalette:()=>void;onAssetMenu:(a:Asset)=>void;onMask:()=>void;maskMode:boolean};
+export function Explorer({studio:s,color,setColor,onNew,onPalette,onAssetMenu,onMask,maskMode}:Props) {
   const [tab,setTab]=useState<'assets'|'layers'>('assets'),[collapsed,setCollapsed]=useState<string[]>([]);
   const [paletteOpen,setPaletteOpen]=useState(true);
+  const [renaming,setRenaming]=useState<string|null>(null),[layerName,setLayerName]=useState('');
   const toggle=(name:string)=>setCollapsed(c=>c.includes(name)?c.filter(x=>x!==name):[...c,name]);
   const layers=s.frame?.layers??[];
-  const layerAction=(id:string,action:'visible'|'locked'|'duplicate'|'delete'|'up'|'down')=>{
+  const layerAction=(id:string,action:'visible'|'locked'|'duplicate'|'delete'|'up'|'down'|'merge')=>{
     s.editAsset(a=>{
       const f=a.frames[s.frameIndex],i=f.layers.findIndex(l=>l.id===id);if(i<0)return;
       const l=f.layers[i];
@@ -23,6 +24,11 @@ export function Explorer({studio:s,color,setColor,onNew,onPalette,onAssetMenu}:P
       else if(action==='duplicate'&&f.layers.length<16)f.layers.splice(i+1,0,{...structuredClone(l),id:crypto.randomUUID(),name:l.name+' copy'});
       else if(action==='up'&&i< f.layers.length-1)[f.layers[i],f.layers[i+1]]=[f.layers[i+1],f.layers[i]];
       else if(action==='down'&&i>0)[f.layers[i],f.layers[i-1]]=[f.layers[i-1],f.layers[i]];
+      else if(action==='merge'&&i>0&&!l.locked&&!f.layers[i-1].locked) {
+        const below=f.layers[i-1];
+        if(l.visible)l.pixels.forEach((v,n)=>{if(v&&(!l.mask||l.mask[n]))below.pixels[n]=v;});
+        f.layers.splice(i,1);
+      }
     });
   };
   return <aside className="explorer panel">
@@ -49,7 +55,10 @@ export function Explorer({studio:s,color,setColor,onNew,onPalette,onAssetMenu}:P
         </section>;
       }) : <section className="layer-list">
         {[...layers].reverse().map(l=><div key={l.id} className={'layer-row '+(s.layer?.id===l.id?'selected':'')}>
-          <button className="layer-name" onClick={()=>s.setLayerId(l.id)}><Layers size={15}/>{l.name}</button>
+          {renaming===l.id?<input autoFocus className="layer-rename" value={layerName} maxLength={100} onChange={e=>setLayerName(e.target.value)}
+            onBlur={()=>{if(layerName.trim())s.editAsset(a=>{const target=a.frames[s.frameIndex].layers.find(x=>x.id===l.id);if(target&&!target.locked)target.name=layerName.trim();});setRenaming(null);}}
+            onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();if(e.key==='Escape'){setRenaming(null);}}}/>:
+            <button className="layer-name" title="Double-click to rename" onClick={()=>s.setLayerId(l.id)} onDoubleClick={()=>{setRenaming(l.id);setLayerName(l.name);}}><Layers size={15}/>{l.name}</button>}
           <IconButton icon={l.visible?Eye:EyeOff} label="Toggle visibility" onClick={()=>layerAction(l.id,'visible')}/>
           <IconButton icon={l.locked?Lock:Unlock} label="Toggle layer lock" onClick={()=>layerAction(l.id,'locked')}/>
         </div>)}
@@ -57,6 +66,8 @@ export function Explorer({studio:s,color,setColor,onNew,onPalette,onAssetMenu}:P
           <IconButton icon={ArrowUp} label="Move layer up" onClick={()=>layerAction(s.layer!.id,'up')}/>
           <IconButton icon={ArrowDown} label="Move layer down" onClick={()=>layerAction(s.layer!.id,'down')}/>
           <IconButton icon={Copy} label="Duplicate layer" onClick={()=>layerAction(s.layer!.id,'duplicate')}/>
+          <IconButton icon={Merge} label="Merge layer down" onClick={()=>layerAction(s.layer!.id,'merge')}/>
+          <IconButton icon={Scan} label="Edit layer mask" active={maskMode} onClick={onMask}/>
           <IconButton icon={Trash2} label="Delete layer" onClick={()=>layerAction(s.layer!.id,'delete')}/>
         </div>}
       </section>}

@@ -5,6 +5,9 @@ export type DrawCommand =
   | { type: 'line'; x: number; y: number; x2: number; y2: number; color: string }
   | { type: 'rect' | 'ellipse'; x: number; y: number; w: number; h: number; color: string }
   | { type: 'polygon'; points: Point[]; color: string }
+  | { type: 'curve'; points: Point[]; color: string }
+  | { type: 'pattern'; x: number; y: number; w: number; h: number; color: string; from: string }
+  | { type: 'outline'; color: string }
   | { type: 'fill'; x: number; y: number; color: string }
   | { type: 'replace'; from: string; color: string };
 export class Raster {
@@ -69,6 +72,29 @@ export class Raster {
       case 'rect': this.rect(c.x,c.y,c.w,c.h,color); break;
       case 'ellipse': this.ellipse(c.x,c.y,c.w,c.h,color); break;
       case 'polygon': this.polygon(c.points,color); break;
+      case 'curve': {
+        if(c.points.length<3)break;
+        const [a,b,d]=c.points;
+        let last=a;
+        const steps=Math.max(2,Math.ceil(Math.hypot(a.x-b.x,a.y-b.y)+Math.hypot(b.x-d.x,b.y-d.y)));
+        for(let i=1;i<=steps;i++) {
+          const t=i/steps,u=1-t,next={x:Math.round(u*u*a.x+2*u*t*b.x+t*t*d.x),y:Math.round(u*u*a.y+2*u*t*b.y+t*t*d.y)};
+          this.line(last.x,last.y,next.x,next.y,color);last=next;
+        }
+        break;
+      }
+      case 'pattern':
+        for(let y=Math.max(0,c.y);y<Math.min(this.height,c.y+c.h);y++)
+          for(let x=Math.max(0,c.x);x<Math.min(this.width,c.x+c.w);x++)this.set(x,y,(x+y)%2?color:colorNumber(c.from));
+        break;
+      case 'outline': {
+        const before=[...this.pixels];
+        for(let y=0;y<this.height;y++)for(let x=0;x<this.width;x++) {
+          const i=y*this.width+x;if(before[i])continue;
+          if((x>0&&before[i-1])||(x<this.width-1&&before[i+1])||(y>0&&before[i-this.width])||(y<this.height-1&&before[i+this.width]))this.pixels[i]=color;
+        }
+        break;
+      }
       case 'fill': this.fill(c.x,c.y,color); break;
       case 'replace': this.replace(colorNumber(c.from),color); break;
     }
