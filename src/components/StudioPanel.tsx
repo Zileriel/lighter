@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Sparkles, ChevronDown, SlidersHorizontal, Send, WandSparkles, Square, Bot, ArrowUpRight, CircleCheck, LoaderCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Sparkles, ChevronDown, SlidersHorizontal, ArrowUp, Square, CircleCheck, LoaderCircle, X } from 'lucide-react';
 import type { Studio } from '../useStudio';
 import { DEFAULT_PALETTE, type AssetKind } from '../domain';
 import type { GenerationRequest } from '../workflows';
@@ -7,7 +7,7 @@ const styles=['Classic RPG','Minimalist','Retro 8-bit','Retro 16-bit','Handheld'
 const perspectives=['Side view','Front view','Rear view','Three-quarter','Top-down','Angled top-down','Overhead','Isometric','Dimetric','Oblique','Custom'];
 const directions4=['South','East','North','West'];
 const directions8=['South','Southeast','East','Northeast','North','Northwest','West','Southwest'];
-export function StudioPanel({studio:s}:{studio:Studio}) {
+export function StudioPanel({studio:s,onClose}:{studio:Studio;onClose:()=>void}) {
   const [prompt,setPrompt]=useState(''),[operation,setOperation]=useState<GenerationRequest['operation']>('create');
   const [kind,setKind]=useState<AssetKind>('character'),[width,setWidth]=useState(32),[height,setHeight]=useState(40);
   const [style,setStyle]=useState(s.project.rules.style),[customStyle,setCustomStyle]=useState(''),[perspective,setPerspective]=useState('Side view');
@@ -17,7 +17,8 @@ export function StudioPanel({studio:s}:{studio:Studio}) {
   const [iterations,setIterations]=useState(1),[maxTokens,setMaxTokens]=useState(6000);
   const [critiqueModel,setCritiqueModel]=useState(''),[timeout,setTimeoutSeconds]=useState(90),[retries,setRetries]=useState(1);
   const [cost,setCost]=useState(''),[inputRate,setInputRate]=useState(''),[outputRate,setOutputRate]=useState('');
-  const [settingsOpen,setSettingsOpen]=useState(true),[advanced,setAdvanced]=useState(false);
+  const [settingsOpen,setSettingsOpen]=useState(false),[advanced,setAdvanced]=useState(false);
+  useEffect(()=>{if(s.providerAvailable)setProvider('openai');},[s.providerAvailable]);
   const [lockedColors,setLockedColors]=useState('');
   const [referenceId,setReferenceId]=useState('');
   const changeOperation=(op:GenerationRequest['operation'])=>{setOperation(op);setFrames(op==='animate'?6:1);};
@@ -47,17 +48,30 @@ export function StudioPanel({studio:s}:{studio:Studio}) {
   return <aside className="ai-panel panel">
     <div className="ai-heading">
       <div className="heading-with-icon"><span className="ai-icon"><Sparkles size={17}/></span><h2>AI Studio</h2></div>
-      <span className="mode-badge"><span/> {provider==='local'?'Local':'OpenAI'}</span>
+      <select className="provider-select" aria-label="AI provider" value={provider} onChange={e=>setProvider(e.target.value as 'local'|'openai')}>
+        <option value="local">Local</option><option value="openai" disabled={!s.providerAvailable}>OpenAI</option>
+      </select>
+      <button className="mobile-close icon-button" aria-label="Close AI Studio" onClick={onClose}><X size={17}/></button>
+    </div>
+    <div className="ai-compose-area">
+      <div className="segmented" aria-label="Generation operation">
+        {(['create','animate','edit'] as const).map(op=><button key={op} className={operation===op?'selected':''} onClick={()=>changeOperation(op)}>{op[0].toUpperCase()+op.slice(1)}</button>)}
+      </div>
+      {operation!=='create'&&<div className="source-label">Source <strong>{s.asset?.name??'No asset selected'}</strong></div>}
+      <div className="prompt-composer">
+        <textarea aria-label="Describe your artwork" value={prompt} onChange={e=>setPrompt(e.target.value)}
+          onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();submit();}}}
+          placeholder={operation==='edit'?'Describe a targeted edit…':operation==='animate'?'Describe the motion…':'Describe the artwork you want to create…'}/>
+        {s.busy?<button className="primary full" onClick={s.cancel}><Square size={15}/> Stop generation</button>:
+          <button className="primary full" disabled={!prompt.trim()||(operation!=='create'&&!s.asset)} onClick={submit}>
+            {operation==='edit'?'Apply edit':operation==='animate'?'Generate animation':'Generate artwork'} <ArrowUp size={16}/></button>}
+      </div>
+      {!s.activity.length&&<div className="suggestions">
+        <button onClick={()=>suggestion('Create a red health potion','create')}>Health potion</button>
+        <button onClick={()=>suggestion('Animate this character with a subtle idle motion','animate')}>Idle animation</button>
+      </div>}
     </div>
     <div className="ai-scroll">
-      <div className="director-message">
-        <div className="director-label"><span className="director-avatar"><Bot size={16}/></span><strong>Art Director</strong></div>
-        <p>Describe an asset or refine your selection. I’ll build it on the pixel grid and check the result.</p>
-        <div className="suggestions">
-          <button onClick={()=>suggestion('Create a red health potion','create')}>Health potion <ArrowUpRight size={12}/></button>
-          <button onClick={()=>suggestion('Animate this character with a subtle idle motion','animate')}>Idle animation <ArrowUpRight size={12}/></button>
-        </div>
-      </div>
       {s.activity.length>0&&<div className="activity-feed" aria-live="polite">
         {s.activity.map((a,i)=><div className="activity-item" key={i}>
           {s.busy&&i===s.activity.length-1?<LoaderCircle size={13} className="spin"/>:<CircleCheck size={13}/>}
@@ -75,10 +89,6 @@ export function StudioPanel({studio:s}:{studio:Studio}) {
           <span><SlidersHorizontal size={15}/> Generation settings</span><ChevronDown size={15} className={!settingsOpen?'collapsed':''}/>
         </button>
         {settingsOpen&&<div className="settings-fields">
-          <div className="segmented" aria-label="Generation operation">
-            {(['create','animate','edit'] as const).map(op=><button key={op} className={operation===op?'selected':''} onClick={()=>changeOperation(op)}>{op[0].toUpperCase()+op.slice(1)}</button>)}
-          </div>
-          {operation!=='create'&&<div className="source-label">Source <strong>{s.asset?.name??'No asset selected'}</strong></div>}
           {operation==='create'&&<label>Style reference
             <select value={referenceId} onChange={e=>setReferenceId(e.target.value)}>
               <option value="">None</option>{s.project.assets.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
@@ -112,9 +122,6 @@ export function StudioPanel({studio:s}:{studio:Studio}) {
           {directionCount===0&&operation!=='edit'&&<label>Direction names <input value={customDirections} onChange={e=>setCustomDirections(e.target.value)} placeholder="South, East"/></label>}
           <button className="advanced-toggle" onClick={()=>setAdvanced(!advanced)}><ChevronDown size={13} className={!advanced?'collapsed':''}/> Provider & limits</button>
           {advanced&&<div className="advanced-fields">
-            <label>Provider <select value={provider} onChange={e=>setProvider(e.target.value as 'local'|'openai')}>
-              <option value="local">Local artist</option><option value="openai" disabled={!s.providerAvailable}>OpenAI{!s.providerAvailable?' · setup required':''}</option>
-            </select></label>
             {provider==='openai'&&<>
               <label>Model <input value={model} onChange={e=>setModel(e.target.value)}/></label>
               <div className="field-pair"><label>Reviews <input type="number" min={0} max={3} value={iterations} onChange={e=>setIterations(Math.max(0,Math.min(3,+e.target.value)))}/></label>
@@ -136,14 +143,6 @@ export function StudioPanel({studio:s}:{studio:Studio}) {
           </div>}
         </div>}
       </div>
-    </div>
-    <div className="prompt-composer">
-      <textarea aria-label="Describe your artwork" value={prompt} onChange={e=>setPrompt(e.target.value)}
-        onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();submit();}}}
-        placeholder={operation==='edit'?'Describe a targeted edit…':operation==='animate'?'Describe the motion…':'Describe the artwork you want to create…'}/>
-      {s.busy?<button className="primary full" onClick={s.cancel}><Square size={15}/> Stop generation</button>:
-        <button className="primary full" disabled={!prompt.trim()} onClick={submit}><WandSparkles size={16}/> {operation==='edit'?'Apply edit':operation==='animate'?'Generate animation':'Generate artwork'} <Send size={14} className="send-icon"/></button>}
-      <small>Ctrl + Enter to generate</small>
     </div>
   </aside>;
 }

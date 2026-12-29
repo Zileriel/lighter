@@ -102,7 +102,7 @@ export async function exportAsset(asset:Asset,opts:ExportOptions,project?:Projec
   if(opts.format==='metadata') return {data:json(metadata(asset,opts)),ext:'json',mime:'application/json'};
   if(opts.format==='palette') {
     const palette=project?.palette??asset.identity.palette;
-    return {data:Buffer.from('GIMP Palette\nName: Pixel Atelier\nColumns: 8\n#\n'+palette.map(c=>{const n=parseInt(c.slice(1),16);return [n>>>16,(n>>>8)&255,n&255,c].join(' ');}).join('\n')),ext:'gpl',mime:'text/plain'};
+    return {data:Buffer.from('GIMP Palette\nName: Lighter\nColumns: 8\n#\n'+palette.map(c=>{const n=parseInt(c.slice(1),16);return [n>>>16,(n>>>8)&255,n&255,c].join(' ');}).join('\n')),ext:'gpl',mime:'text/plain'};
   }
   if(opts.format==='indexed') return {data:indexedPng(asset,frame,opts.scale),ext:'png',mime:'image/png'};
   if(opts.format==='apng') return {data:apng(asset,opts.scale),ext:'apng',mime:'image/png'};

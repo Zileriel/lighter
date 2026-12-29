@@ -23,8 +23,8 @@ export function App() {
   const [onion,setOnion]=useState(false),[perfect,setPerfect]=useState(false),[zoom,setZoom]=useState<number|null>(null);
   const [maskMode,setMaskMode]=useState(false);
   const [cursor,setCursor]=useState<{x:number;y:number}|null>(null);
-  const [leftOpen,setLeftOpen]=useState(true),[rightOpen,setRightOpen]=useState(true);
-  const [leftWidth,setLeftWidth]=useState(238),[rightWidth,setRightWidth]=useState(320);
+  const [leftOpen,setLeftOpen]=useState(()=>window.innerWidth>900),[rightOpen,setRightOpen]=useState(()=>window.innerWidth>900);
+  const [leftWidth,setLeftWidth]=useState(220),[rightWidth,setRightWidth]=useState(300);
   const [menu,setMenu]=useState<{x:number;y:number}|null>(null);
   const [importImage,setImportImage]=useState<File|null>(null);
   const [tilePreview,setTilePreview]=useState(false);
@@ -112,7 +112,7 @@ export function App() {
   const asset=s.asset;
   return <div className="app-shell">
     <header className="topbar">
-      <div className="brand"><Logo/><strong>Pixel Atelier</strong></div>
+      <div className="brand"><Logo/><strong>Lighter</strong></div>
       <span className="top-divider"/>
       <button className="project-switch" onClick={()=>setDialog('projects')}><FolderOpen size={16}/><span>{s.project.name}</span><ChevronDown size={15}/></button>
       <div className="top-spacer"/>
@@ -121,7 +121,7 @@ export function App() {
       <IconButton icon={Settings2} label="Project settings" onClick={()=>setDialog('settings')}/>
     </header>
     <main className="studio-layout" style={{gridTemplateColumns:(leftOpen?leftWidth+'px 4px ':'')+'minmax(0, 1fr) '+(rightOpen?'4px '+rightWidth+'px':'')}}>
-      {leftOpen&&<><Explorer studio={s} color={color} setColor={setColor} onNew={()=>setDialog('newAsset')} onPalette={()=>setDialog('palette')} onAssetMenu={a=>{s.selectAsset(a);setDialog('asset');}}
+      {leftOpen&&<><Explorer studio={s} color={color} setColor={setColor} onClose={()=>setLeftOpen(false)} onNew={()=>setDialog('newAsset')} onPalette={()=>setDialog('palette')} onAssetMenu={a=>{s.selectAsset(a);setDialog('asset');}}
         maskMode={maskMode} onMask={()=>{
           if(!s.layer||s.layer.locked||s.frame?.locked)return;
           if(!s.layer.mask) {const id=s.layer.id;s.editAsset(a=>{a.frames[s.frameIndex].layers.find(l=>l.id===id)!.mask=Array(a.width*a.height).fill(1);});}
@@ -160,17 +160,19 @@ export function App() {
           </>:<span><ShieldCheck size={14}/> {asset.identity.approved?'Approved identity':'Character identity'} · {asset.identity.lighting}</span>}
         </div>}
         <div className="stage-wrap" onContextMenu={e=>{e.preventDefault();setMenu({x:e.clientX,y:e.clientY});}}>
-          <div className="stage-label"><span className="stage-dot"/> Canvas</div>
           <PixelCanvas asset={asset} frameIndex={s.frameIndex} layerId={s.layer?.id??''} tool={tool} color={color} grid={grid}
             zoom={zoom} symmetry={symmetry} brush={brush} pixelPerfect={perfect} onion={onion} selection={s.selection} maskMode={maskMode}
             onSelection={s.setSelection} onColor={c=>setColor(s.project.rules.strictPalette?colorHex(nearestColor(colorNumber(c),s.project.palette)):c)}
             onCommit={commitPixels} onCursor={setCursor} tilePreview={workspace==='Tileset'&&tilePreview}/>
           <div className="stage-zoom"><ZoomControls zoom={zoom} setZoom={setZoom}/></div>
         </div>
-        <Timeline studio={s} compact={workspace==='Sprite editor'}/></>:<div className="empty-workspace"><ImageIcon size={32}/><h1>Your project is empty</h1>
+        {workspace==='Animation'?<Timeline studio={s}/>:<div className="timeline-summary">
+          <span><Film size={15}/> {asset.frames.length} {asset.frames.length===1?'frame':'frames'}</span>
+          <button onClick={()=>chooseWorkspace('Animation')}>Open timeline <ChevronDown size={14}/></button>
+        </div>}</>:<div className="empty-workspace"><ImageIcon size={32}/><h1>Your project is empty</h1>
           <p>Create an asset or import a sprite to start editing.</p><div><button className="primary" onClick={()=>setDialog('newAsset')}>New asset</button><button onClick={()=>file.current?.click()}>Import file</button></div></div>}
       </section>
-      {rightOpen&&<><div className="resize-handle" onPointerDown={e=>resize('right',e)}/><StudioPanel studio={s}/></>}
+      {rightOpen&&<><div className="resize-handle" onPointerDown={e=>resize('right',e)}/><StudioPanel studio={s} onClose={()=>setRightOpen(false)}/></>}
     </main>
     <footer className="statusbar">
       <span><span className="status-dot"/> Local workspace</span><span className="status-separator"/>

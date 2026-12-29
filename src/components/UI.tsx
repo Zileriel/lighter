@@ -16,8 +16,7 @@ export function Modal({title,children,onClose,wide=false}:{title:string;children
 }
 export function Logo() {
   return <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="32" height="32" fill="none">
-    <path d="M3 4h12v4h5v5h5v10h-5v5H3V4Z" fill="#B7A2FF"/>
-    <path d="M9 10h6v4h5v5h-5v3H9V10Z" fill="#24202F"/>
-    <path d="M23 3h5v5h-5zM25 25h4v4h-4z" fill="#D9CEFF"/>
+    <path d="M5 4h8v16h14v8H5z" fill="#B7A2FF"/>
+    <path d="M18 4h5v5h-5zM24 11h4v4h-4z" fill="#D9CEFF"/>
   </svg></span>;
 }

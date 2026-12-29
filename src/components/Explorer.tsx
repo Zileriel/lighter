@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { X } from 'lucide-react';
 import { Box, ChevronDown, Copy, Eye, EyeOff, FolderOpen, Layers, Lock, LockKeyhole, MoreHorizontal, Plus, SlidersHorizontal, Trash2, Unlock, UserRound, Image, Grid2X2, Sparkles, ArrowUp, ArrowDown, Scan, Merge } from 'lucide-react';
 import { PALETTES, type Asset, type AssetKind } from '../domain';
 import type { Studio } from '../useStudio';
@@ -8,8 +9,8 @@ const groups:{kind:AssetKind;label:string;icon:typeof Box}[]=[
   {kind:'character',label:'Characters',icon:UserRound},{kind:'sprite',label:'Sprites',icon:Image},
   {kind:'tileset',label:'Tilesets',icon:Grid2X2},{kind:'effect',label:'Effects',icon:Sparkles},
 ];
-type Props={studio:Studio;color:string;setColor:(c:string)=>void;onNew:()=>void;onPalette:()=>void;onAssetMenu:(a:Asset)=>void;onMask:()=>void;maskMode:boolean};
-export function Explorer({studio:s,color,setColor,onNew,onPalette,onAssetMenu,onMask,maskMode}:Props) {
+type Props={studio:Studio;color:string;setColor:(c:string)=>void;onNew:()=>void;onPalette:()=>void;onAssetMenu:(a:Asset)=>void;onMask:()=>void;maskMode:boolean;onClose:()=>void};
+export function Explorer({studio:s,color,setColor,onNew,onPalette,onAssetMenu,onMask,maskMode,onClose}:Props) {
   const [tab,setTab]=useState<'assets'|'layers'>('assets'),[collapsed,setCollapsed]=useState<string[]>([]);
   const [paletteOpen,setPaletteOpen]=useState(true);
   const [renaming,setRenaming]=useState<string|null>(null),[layerName,setLayerName]=useState('');
@@ -35,7 +36,7 @@ export function Explorer({studio:s,color,setColor,onNew,onPalette,onAssetMenu,on
     <div className="panel-heading"><div className="heading-with-icon"><FolderOpen size={17}/><h2>Project explorer</h2></div>
       <IconButton icon={Plus} label={tab==='assets'?'New asset':'Add layer'} onClick={()=>{
         if(tab==='assets')onNew();else s.editAsset(a=>{const f=a.frames[s.frameIndex];if(f.layers.length<16)f.layers.push({id:crypto.randomUUID(),name:'Layer '+(f.layers.length+1),visible:true,locked:false,pixels:Array(a.width*a.height).fill(0)});});
-      }}/></div>
+      }}/><IconButton className="mobile-close" icon={X} label="Close project explorer" onClick={onClose}/></div>
     <div className="explorer-tabs">
       <button className={tab==='assets'?'selected':''} onClick={()=>setTab('assets')}><Box size={14}/> Assets</button>
       <button className={tab==='layers'?'selected':''} onClick={()=>setTab('layers')}><Layers size={14}/> Layers</button>

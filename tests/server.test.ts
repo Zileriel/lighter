@@ -79,4 +79,18 @@ describe('provider agent',()=>{
     await expect(runAgent(req(),()=>{},new AbortController().signal)).rejects.toThrow('401');
     const c=new AbortController();c.abort();await expect(runAgent(req(),()=>{},c.signal)).rejects.toThrow();
   });
+  it('executes the SDK canvas tool before accepting a structured plan',async()=>{
+    vi.stubEnv('OPENAI_API_KEY','test-key');
+    const fetchMock=vi.fn().mockResolvedValueOnce(Response.json({id:'resp_tool',status:'completed',
+      output:[{id:'fc_test',type:'function_call',name:'inspect_canvas',call_id:'call_test',arguments:'{}',status:'completed'}],
+      usage:{input_tokens:4,output_tokens:3,total_tokens:7}}))
+      .mockResolvedValueOnce(response({name:'Tool sprite',issues:[],commands:[
+        {type:'pixel',x:1,y:1,x2:0,y2:0,w:0,h:0,points:[],color:'#e6ac58',from:'#000000'}]},5,6));
+    vi.stubGlobal('fetch',fetchMock);
+    const result=await runAgent({...req(),iterations:0},()=>{},new AbortController().signal);
+    expect(result.usage).toEqual({input:9,output:9});
+    const second=JSON.parse(String(fetchMock.mock.calls[1][1].body));
+    expect(JSON.stringify(second.input)).toContain('function_call_output');
+    expect(result.asset.frames[0].layers[0].pixels.filter(Boolean)).toHaveLength(1);
+  });
 });

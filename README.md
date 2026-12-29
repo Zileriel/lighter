@@ -1,6 +1,6 @@
-# Pixel Atelier
+# Lighter
 
-Pixel Atelier is a local-first pixel art studio for game assets. It combines a native-grid editor, a structured AI artist, animation and tile tools, local project storage, and game-oriented exports. The application runs in a desktop browser on Windows, macOS, and Linux.
+Lighter is a local-first pixel art studio for game assets. It combines a native-grid editor, an OpenAI Agents SDK artist and a local artist, animation and tile tools, local project storage, and game-oriented exports. The application runs in a desktop browser on Windows, macOS, and Linux.
 
 ## Get started
 
@@ -26,7 +26,7 @@ To create a portable source-independent application archive:
 npm run package
 ```
 
-Extract `pixel-atelier.zip` and run `start.cmd` on Windows or `sh start.sh` on macOS and Linux. The launcher installs production dependencies on first use and requires Node.js and access to the npm registry. This archive is a local web application and does not include a standalone operating-system installer.
+Extract `lighter.zip` and run `start.cmd` on Windows or `sh start.sh` on macOS and Linux. The launcher installs production dependencies on first use and requires Node.js and access to the npm registry. This archive is a local web application and does not include a standalone operating-system installer.
 
 ## Workspace
 
@@ -57,7 +57,7 @@ Extract `pixel-atelier.zip` and run `start.cmd` on Windows or `sh start.sh` on m
 
 The default **Local artist** runs entirely on the machine. It uses handcrafted, pixel-native geometry for knights, potions, crystals, swords, creatures, trees, chests, buildings, and terrain. It supports color replacement using two hex colors, for example `Replace #70859a with #4f6077`. Local animation derives poses from an existing frame. Local knight views use shared character geometry. Other multi-direction requests require the vision provider.
 
-For general natural-language generation and visual critique, set an OpenAI API key in the server environment before starting the application.
+For general natural-language generation and visual critique, Lighter uses the [OpenAI Agents SDK](https://openai.github.io/openai-agents-js/). Set an OpenAI API key in the server environment before starting the application.
 
 PowerShell:
 
@@ -73,11 +73,11 @@ export OPENAI_API_KEY="your-key"
 npm run dev
 ```
 
-In AI Studio, expand **Provider & limits** and select OpenAI. The key stays on the server and is never included in the project or browser bundle. Use your operating system's secret manager or environment injection for durable credential handling. Do not commit keys or place them in project files.
+When a key or compatible endpoint is configured, AI Studio selects OpenAI by default. Use the provider selector to switch to Local. Expand **Generation settings → Provider & limits** to configure models and limits. The key stays on the server and is never included in the project or browser bundle. Use your operating system's secret manager or environment injection for durable credential handling. Do not commit keys or place them in project files.
 
 An OpenAI-compatible Responses endpoint can be configured through `OPENAI_BASE_URL`. HTTPS is required except for loopback HTTP. The endpoint must support structured JSON output and image inputs for visual review. Set the drawing and critique models in the provider settings. Request timeouts, retries, output-token budgets, and optional estimated cost limits are configurable. Cost estimates require user-supplied input and output prices per million tokens. Image token estimates are conservative approximations and actual billing is determined by the provider.
 
-The provider is opt-in. Selecting it sends the request and any selected reference artwork to the configured endpoint and can incur API charges. No live provider evaluation is performed by the ordinary test suite.
+The OpenAI provider sends the request and any selected reference artwork to the configured endpoint and can incur API charges. No live provider evaluation is performed by the ordinary test suite.
 
 ## Architecture
 

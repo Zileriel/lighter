@@ -131,7 +131,7 @@ export function PixelCanvas(props:Props) {
   const canvasStyle={width:asset.width*scale,height:asset.height*scale};
   return <div className="canvas-stage" ref={stage} onPointerLeave={()=>onCursor(null)}>
     {tilePreview ? <TileMap key={asset.id} asset={asset} frame={frameIndex} scale={scale}/> : <div className="canvas-center">
-      <div className="canvas-paper checker" style={{...canvasStyle,backgroundSize:(scale*8)+'px '+(scale*8)+'px'}}>
+      <div className="canvas-paper checker" style={{...canvasStyle,backgroundSize:'16px 16px'}}>
         <canvas ref={canvas} width={asset.width} height={asset.height} style={canvasStyle} className={'paint-canvas tool-'+tool}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-label="Pixel editing canvas" />
         {grid && scale>=3 && <div className="pixel-grid" style={{backgroundSize:scale+'px '+scale+'px'}} />}

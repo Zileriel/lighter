@@ -14,4 +14,4 @@ if(production) {
   app.use(vite.middlewares);
 }
 const port=Number(process.env.PORT||5173);
-httpServer.listen(port,'127.0.0.1',()=>console.log('Pixel Atelier is running at http://127.0.0.1:'+port));
+httpServer.listen(port,'127.0.0.1',()=>console.log('Lighter is running at http://127.0.0.1:'+port));

@@ -14,12 +14,15 @@ test('create, edit, animate, reopen and export a project',async({page})=>{
   await page.getByRole('button',{name:'Undo (Ctrl+Z)'}).click();
   await page.getByRole('button',{name:'Redo (Ctrl+Y)'}).click();
   await page.getByRole('button',{name:'Health potion'}).click();
+  await page.getByRole('button',{name:'Generation settings'}).click();
   await page.getByLabel('Asset type').selectOption('sprite');
   await page.getByRole('button',{name:'Generate artwork'}).click();
   await expect(page.getByRole('heading',{name:'Create a red health potion'})).toBeVisible();
-  await page.getByRole('button',{name:'Idle animation'}).click();
+  await page.getByRole('button',{name:'Animate',exact:true}).click();
+  await page.getByLabel('Describe your artwork').fill('Animate with a subtle idle motion');
   await page.getByRole('button',{name:'Generate animation'}).click();
   await expect(page.getByRole('heading',{name:'Create a red health potion animation'})).toBeVisible();
+  await page.getByRole('button',{name:'Open timeline'}).click();
   await page.getByRole('button',{name:'Play animation'}).click();
   await page.getByRole('button',{name:'Pause animation'}).click();
   await expect(page.getByText('Saved locally')).toBeVisible();

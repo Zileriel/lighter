@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pencil, Eraser, PaintBucket, Pipette, Slash, Square, Circle, Scan, Move, Undo2, Redo2, Grid3X3, FlipHorizontal2, Minus, Plus, Maximize, Play, Pause, Repeat2, Copy, Trash2, Film, Lock, Unlock, ChevronLeft, ChevronRight, PanelTop, type LucideIcon } from 'lucide-react';
+import { Pencil, Eraser, PaintBucket, Pipette, Slash, Square, Circle, Scan, Move, Undo2, Redo2, Grid3X3, FlipHorizontal2, Minus, Plus, Maximize, Play, Pause, Repeat2, Copy, Trash2, Film, Lock, Unlock, ChevronLeft, ChevronRight, MoreHorizontal, type LucideIcon } from 'lucide-react';
 import type { Studio } from '../useStudio';
 import { cloneFrame } from '../domain';
 import { IconButton } from './UI';
@@ -14,7 +14,11 @@ const tools:{id:Tool;icon:LucideIcon;label:string;key:string}[]=[
 export const toolKeys=Object.fromEntries(tools.map(t=>[t.key.toLowerCase(),t.id])) as Record<string,Tool>;
 export function Toolbar({studio:s,tool,setTool,grid,setGrid,symmetry,setSymmetry,brush,setBrush}:{studio:Studio;tool:Tool;setTool:(t:Tool)=>void;grid:boolean;setGrid:(b:boolean)=>void;symmetry:boolean;setSymmetry:(b:boolean)=>void;brush:number;setBrush:(n:number)=>void}) {
   return <div className="editor-toolbar" aria-label="Editing tools">
-    <div className="tool-set">{tools.map(t=><IconButton key={t.id} icon={t.icon} label={t.label+' ('+t.key+')'} active={tool===t.id} onClick={()=>setTool(t.id)}/>)}</div>
+    <div className="tool-set">{tools.filter(t=>['pencil','eraser','fill','eyedropper','select'].includes(t.id)).map(t=><IconButton key={t.id} icon={t.icon} label={t.label+' ('+t.key+')'} active={tool===t.id} onClick={()=>setTool(t.id)}/>)}</div>
+    <details className="tool-menu"><summary className={['line','rect','ellipse','move'].includes(tool)?'tool-active':''}
+      title="More tools" aria-label="More tools"><MoreHorizontal size={17}/></summary>
+      <div className="tool-popover">{tools.filter(t=>['line','rect','ellipse','move'].includes(t.id)).map(t=><button key={t.id} className={tool===t.id?'chosen-tool':''} onClick={e=>{setTool(t.id);e.currentTarget.closest('details')!.open=false;}}><t.icon size={15}/>{t.label}<kbd>{t.key}</kbd></button>)}</div>
+    </details>
     <span className="divider"/>
     <IconButton icon={Undo2} label="Undo (Ctrl+Z)" disabled={!s.canUndo} onClick={()=>s.history('undo')}/>
     <IconButton icon={Redo2} label="Redo (Ctrl+Y)" disabled={!s.canRedo} onClick={()=>s.history('redo')}/>
