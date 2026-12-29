@@ -55,7 +55,7 @@ export function composite(frame: Frame, size: number): number[] {
   }
   return result;
 }
-export function pixelBytes(pixels: number[]): Uint8ClampedArray {
+export function pixelBytes(pixels: number[]): Uint8ClampedArray<ArrayBuffer> {
   const bytes = new Uint8ClampedArray(pixels.length * 4);
   pixels.forEach((v, i) => { bytes[i*4] = v >>> 24; bytes[i*4+1] = (v >>> 16) & 255; bytes[i*4+2] = (v >>> 8) & 255; bytes[i*4+3] = v & 255; });
   return bytes;

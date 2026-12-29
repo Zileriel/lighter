@@ -126,13 +126,16 @@ export function terrain(r: Raster, seed=1) {
   }
 }
 function fit(r:Raster, draw:(r:Raster)=>void, bw=32,bh=40) {
-  const base=new Raster(bw,bh,Array(bw*bh).fill(0)); draw(base);
   const scale=Math.min(r.width/bw,r.height/bh);
   const ox=Math.floor((r.width-bw*scale)/2), oy=Math.floor((r.height-bh*scale)/2);
-  for(let y=0;y<r.height;y++) for(let x=0;x<r.width;x++) {
-    const bx=Math.floor((x-ox)/scale),by=Math.floor((y-oy)/scale);
-    if(bx>=0&&by>=0&&bx<bw&&by<bh) r.set(x,y,base.get(bx,by));
+  const X=(x:number)=>Math.round(ox+x*scale), Y=(y:number)=>Math.round(oy+y*scale);
+  class Geometry extends Raster {
+    override polygon(points:{x:number;y:number}[], c:number) { r.polygon(points.map(p=>({x:X(p.x),y:Y(p.y)})),c); }
+    override line(x:number,y:number,a:number,b:number,c:number) { r.line(X(x),Y(y),X(a),Y(b),c); }
+    override rect(x:number,y:number,w:number,h:number,c:number) { r.rect(X(x),Y(y),Math.max(1,X(x+w)-X(x)),Math.max(1,Y(y+h)-Y(y)),c); }
+    override ellipse(x:number,y:number,w:number,h:number,c:number) { r.ellipse(X(x),Y(y),Math.max(1,X(x+w)-X(x)),Math.max(1,Y(y+h)-Y(y)),c); }
   }
+  draw(new Geometry(bw,bh,r.pixels));
 }
 export function createAsset(name:string, kind:AssetKind, width:number, height:number, motif:string, count=1, directions=['South']): Asset {
   const frames:Frame[]=[];
