@@ -7,6 +7,7 @@ import { projectSchema } from '../server/schema';
 import { importImage } from '../server/importer';
 import { framePng } from '../server/render';
 import { exportAsset, exportOptions } from '../server/exporter';
+import { compatibleEdges, edgeSignature } from '../src/engine';
 import sharp from 'sharp';
 describe('validated tools',()=>{
   it('draws, inspects, masks and compares without modifying the source',()=>{
@@ -37,6 +38,11 @@ describe('validated tools',()=>{
     expect(views.frames[2].layers[0].pixels).not.toEqual(views.frames[4].layers[0].pixels);
     const tiles=createTransitions('Grass',16,16);
     expect(tiles.frames.map(f=>f.tileMask)).toEqual(Array.from({length:16},(_,i)=>i));
+    const edges=tiles.frames.map(f=>edgeSignature(f.layers[0].pixels,16,16));
+    for(let i=0;i<16;i++)for(let j=0;j<16;j++) {
+      if(Boolean(i&2)===Boolean(j&8))expect(compatibleEdges(edges[i].east,edges[j].west)).toBe(true);
+      if(Boolean(i&4)===Boolean(j&1))expect(compatibleEdges(edges[i].south,edges[j].north)).toBe(true);
+    }
     const p=sampleProject();p.assets.push(tiles);expect(projectSchema.safeParse(p).success).toBe(true);
   });
 });

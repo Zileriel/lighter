@@ -157,8 +157,15 @@ export async function runAgent(req:GenerationRequest, emit:Emit, signal:AbortSig
   stage('Inspecting','Rendering the result and checking technical constraints.');
   let best=quality(asset,req);
   for(let i=0;i<req.iterations && remaining>=512 && req.operation!=='edit';i++) {
-    const critique=await call('Inspect this pixel art against the brief. '+brief+
-      ' Identify specific visible issues. If useful, return targeted commands to correct them; otherwise return an empty commands array.',asset,true);
+    let critique:Awaited<ReturnType<typeof ask>>;
+    try {
+      critique=await call('Inspect this pixel art against the brief. '+brief+
+        ' Identify specific visible issues. If useful, return targeted commands to correct them; otherwise return an empty commands array.',asset,true);
+    } catch(error) {
+      signal.throwIfAborted();
+      notes.push('Visual review stopped: '+(error instanceof Error?error.message:'Provider unavailable.')+' The current result was retained.');
+      break;
+    }
     notes.push(...critique.issues);
     if(!critique.commands.length) break;
     stage('Revising','Testing targeted corrections against the previous version.');

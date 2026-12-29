@@ -321,6 +321,8 @@ export function transitionTile(r:Raster,mask:number) {
     else if(distance<Math.max(2,Math.floor(Math.min(w,h)/5)+1))r.set(x,y,edge);
     else if(x>1&&y>1&&x<w-2&&y<h-2&&(x*7+y*11)%23===0)r.set(x,y,colorNumber(C.green));
   }
+  for(let x=1;x<w-1;x++){r.set(x,0,mask&1?grass:dirt);r.set(x,h-1,mask&4?grass:dirt);}
+  for(let y=1;y<h-1;y++){r.set(0,y,mask&8?grass:dirt);r.set(w-1,y,mask&2?grass:dirt);}
   // Corners use a common color so every legal edge pairing agrees.
   for(const [x,y] of [[0,0],[w-1,0],[0,h-1],[w-1,h-1]])r.set(x,y,edge);
 }
