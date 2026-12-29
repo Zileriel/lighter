@@ -1,0 +1,7 @@
+.pixel-projects/
+dist/
+*.zip
+node_modules/
+.env
+*.tmp
+coverage/
