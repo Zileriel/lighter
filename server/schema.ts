@@ -40,7 +40,7 @@ export const requestSchema: z.ZodType<GenerationRequest> = z.object({
   frames:z.number().int().min(1).max(16),directions:z.array(z.string().max(30)).min(1).max(8),
   palette:z.array(hex).min(1).max(256),strict:z.boolean(),style:z.string().max(80),perspective:z.string().max(80),
   iterations:z.number().int().min(0).max(3),provider:z.enum(['local','openai']),model:z.string().regex(/^[a-zA-Z0-9._:-]{1,80}$/),
-  maxTokens:z.number().int().min(512).max(16000),source:assetSchema.optional(),reference:assetSchema.optional(),layerId:id.optional(),
+  maxTokens:z.number().int().min(512).max(32000),source:assetSchema.optional(),reference:assetSchema.optional(),layerId:id.optional(),
   region:z.object({x:coord,y:coord,w:dimension,h:dimension}).optional(),lockedColors:z.array(hex).max(256).optional(),frameIndex:z.number().int().min(0).max(127).optional(),
   fps:z.number().int().min(1).max(60),motion:z.string().max(3000),
   critiqueModel:z.string().regex(/^[a-zA-Z0-9._:-]{1,80}$/).optional(),

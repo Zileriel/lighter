@@ -3,6 +3,13 @@ test('create, edit, animate, reopen and export a project',async({page})=>{
   await page.goto('/');
   await expect(page.getByRole('heading',{name:'Ironclad Knight'})).toBeVisible();
   await page.getByRole('button',{name:'Evergreen RPG'}).click();
+  const dialog=page.getByRole('dialog',{name:'Projects'});
+  const projectRow=dialog.locator('.project-list-row').first();
+  await expect(projectRow).toBeVisible();
+  const openBox=await projectRow.locator('.project-open').boundingBox();
+  const deleteBox=await projectRow.locator('.project-delete').boundingBox();
+  expect(openBox&&deleteBox&&deleteBox.x).toBeGreaterThan(openBox!.x+openBox!.width-1);
+  expect(Math.abs((deleteBox!.y+deleteBox!.height/2)-(openBox!.y+openBox!.height/2))).toBeLessThan(2);
   await page.getByRole('button',{name:'New project'}).click();
   await page.getByLabel('Project name').fill('E2E adventure');
   await page.getByRole('button',{name:'Create project'}).click();

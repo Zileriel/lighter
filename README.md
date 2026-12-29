@@ -77,6 +77,8 @@ When a key or compatible endpoint is configured, AI Studio selects OpenAI by def
 
 An OpenAI-compatible Responses endpoint can be configured through `OPENAI_BASE_URL`. HTTPS is required except for loopback HTTP. The endpoint must support structured JSON output and image inputs for visual review. Set the drawing and critique models in the provider settings. Request timeouts, retries, output-token budgets, and optional estimated cost limits are configurable. Cost estimates require user-supplied input and output prices per million tokens. Image token estimates are conservative approximations and actual billing is determined by the provider.
 
+The default output budget is 12,000 tokens. When reviews are enabled, Lighter reserves approximately one quarter for them. If the provider reports an output-token limit, increase **Generation settings → Provider & limits → Token limit** up to 32,000 or simplify the drawing. Reasoning models may also consume this budget on reasoning tokens. An incomplete drawing is never applied automatically.
+
 The OpenAI provider sends the request and any selected reference artwork to the configured endpoint and can incur API charges. No live provider evaluation is performed by the ordinary test suite.
 
 ## Architecture

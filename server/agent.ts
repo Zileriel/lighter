@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { createAsset } from '../src/art';
 import { cloneFrame, composite, type Asset, type Frame } from '../src/domain';
-import { analyze, Raster, validateAsset, type DrawCommand } from '../src/engine';
+import { analyze, Raster, validateAsset } from '../src/engine';
 import { animateAsset, applyRevision, enforcePalette, localGenerate, paletteCommands, type Activity, type GenerationRequest, type GenerationResult } from '../src/workflows';
 import { commandSchema } from './schema';
 import { framePng } from './render';
@@ -9,23 +9,7 @@ import { executeTools } from './tools';
 import { runDrawingAgent } from './sdk';
 
 type Emit=(event:Activity)=>void;
-const hex=z.string().regex(/^#[0-9a-f]{6}$/i);
-const commandWire=z.object({
-  type:z.enum(['pixel','line','rect','ellipse','polygon','curve','pattern','outline','fill','replace']),
-  x:z.number().int(),y:z.number().int(),x2:z.number().int(),y2:z.number().int(),
-  w:z.number().int(),h:z.number().int(),points:z.array(z.object({x:z.number().int(),y:z.number().int()})).max(64),
-  color:hex,from:hex
-});
-const wireResponse=z.object({name:z.string().min(1).max(100),issues:z.array(z.string().max(200)).max(20),commands:z.array(commandWire).max(400)});
-function decodeCommand(c:z.infer<typeof commandWire>): DrawCommand | null {
-  const {type,x,y,x2,y2,w,h,points,color,from}=c;
-  const candidate=type==='pixel'||type==='fill'?{type,x,y,color}
-    :type==='line'?{type,x,y,x2,y2,color}
-    :type==='rect'||type==='ellipse'?{type,x,y,w,h,color}
-    :type==='polygon'||type==='curve'?{type,points,color}:type==='outline'?{type,color}:
-      type==='pattern'?{type,x,y,w,h,from,color}:{type,from,color};
-  const parsed=commandSchema.safeParse(candidate); return parsed.success?parsed.data:null;
-}
+const wireResponse=z.object({name:z.string().min(1).max(100),issues:z.array(z.string().max(200)).max(20),commands:z.array(commandSchema).max(400)});
 function imageInput(asset:Asset, frame?:Frame) {
   const scale=Math.min(8,Math.max(1,Math.floor(512/Math.max(asset.width,asset.height))));
   return {type:'input_image',image_url:'data:image/png;base64,'+framePng(asset,frame??asset.frames[0],scale).toString('base64')};
@@ -45,12 +29,10 @@ async function ask(req:GenerationRequest, instruction:string, reference:Asset|un
   const canvas={width:req.width,height:req.height,reference:reference&&frame?analyze(frame,reference.width,reference.height):null};
   const result=await runDrawingAgent({model,instruction,image,canvas,schema:wireResponse,maxOutput,signal,
     timeoutSeconds:req.timeoutSeconds??90,retries:req.retries??1,baseURL:endpoint(),apiKey:process.env.OPENAI_API_KEY,
-    instructions:'You are a skilled pixel artist. Return an ordered program of pixel-native drawing operations. Use compact polygons and clusters for silhouettes, shadows, highlights and selective outlines. Coordinates are integer native pixels, origin top left. All commands use color as #RRGGBB; unused numeric fields may be 0, points may be empty, from may be #000000. Never output code. For edits preserve unrelated pixels. Critique the supplied preview and propose only targeted corrections when asked. Use inspect_canvas if you need reference statistics.'});
+    instructions:'You are a skilled pixel artist. Return an ordered program of pixel-native drawing operations. Use compact polygons and clusters for silhouettes, shadows, highlights and selective outlines. Coordinates are integer native pixels, origin top left. Colors use lowercase hex like #aabbcc. Use only fields required by each command. Never output code. For edits preserve unrelated pixels. Critique the supplied preview and propose only targeted corrections when asked.'});
   const parsed=wireResponse.safeParse(result.output);
   if(!parsed.success) throw new Error('The provider returned an invalid drawing plan.');
-  const commands=parsed.data.commands.map(decodeCommand).filter((c):c is DrawCommand=>c!==null);
-  if(parsed.data.commands.length && !commands.length) throw new Error('All provider drawing commands failed validation.');
-  return {...parsed.data,commands,usage:result.usage};
+  return {...parsed.data,usage:result.usage};
 }
 function quality(asset:Asset, req:GenerationRequest) {
   if(validateAsset(asset,req.strict?req.palette:undefined).length) return 0;
@@ -76,7 +58,8 @@ export async function runAgent(req:GenerationRequest, emit:Emit, signal:AbortSig
   let remaining=req.maxTokens;
   const call=async (instruction:string,ref?:Asset,review=false)=>{
     if(remaining<512) throw new Error('The generation token budget is exhausted.');
-    const allowance=Math.min(remaining,Math.max(512,Math.floor(req.maxTokens/Math.max(2,req.iterations+1))));
+    const allowance=review?Math.min(remaining,Math.max(512,Math.floor(req.maxTokens*0.25/Math.max(1,req.iterations)))):
+      Math.min(remaining,Math.max(512,Math.floor(req.maxTokens*(req.iterations?0.75:1))));
     if(req.maxCost!==undefined) {
       const estimate=((Buffer.byteLength(instruction)+512+(ref?8192:0))*(req.inputRate??0)+allowance*(req.outputRate??0))/1000000;
       if((usage.cost??0)+estimate>req.maxCost)throw new Error('The estimated provider cost would exceed the configured limit.');

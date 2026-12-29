@@ -386,3 +386,17 @@ textarea::placeholder,input::placeholder { color:var(--muted); }
   .tool-set { gap:0; }
   .statusbar { gap:5px; }
 }
+
+.project-list { gap:8px; max-height:min(45vh,360px); padding:2px; }
+.project-list-row { display:flex; align-items:center; gap:8px; border:1px solid var(--border); border-radius:9px; background:var(--field); padding:4px 8px 4px 4px; }
+.project-list-row.current { border-color:var(--accent-border); background:var(--accent-bg); }
+.project-list-row .project-open { flex:1; min-width:0; border:0; background:transparent; padding:8px; gap:10px; }
+.project-open>svg { flex:none; color:var(--muted); }
+.project-open>svg:last-child:not(:first-child) { color:var(--accent); }
+.project-open span { min-width:0; }
+.project-open strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:600; }
+.project-open small { font-size:11px; }
+.project-list-row .project-delete { flex:none; display:grid; place-items:center; width:30px; height:30px; padding:0; border:0; background:transparent; color:var(--muted); }
+.project-list-row .project-delete:hover,.project-list-row .project-delete:focus-visible { background:#a43d3d25; color:#ed9292; }
+.dialog-body>.dialog-actions { gap:8px; }
+.dialog-body>.dialog-actions>button { flex:1; }

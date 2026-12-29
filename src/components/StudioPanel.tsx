@@ -14,7 +14,7 @@ export function StudioPanel({studio:s,onClose}:{studio:Studio;onClose:()=>void})
   const [frames,setFrames]=useState(1),[directionCount,setDirectionCount]=useState(1),[fps,setFps]=useState(8);
   const [customDirections,setCustomDirections]=useState('South, East'),[azimuth,setAzimuth]=useState(45),[elevation,setElevation]=useState(30),[ratio,setRatio]=useState(1.5);
   const [provider,setProvider]=useState<'local'|'openai'>('local'),[model,setModel]=useState('gpt-4.1');
-  const [iterations,setIterations]=useState(1),[maxTokens,setMaxTokens]=useState(6000);
+  const [iterations,setIterations]=useState(1),[maxTokens,setMaxTokens]=useState(12000);
   const [critiqueModel,setCritiqueModel]=useState(''),[timeout,setTimeoutSeconds]=useState(90),[retries,setRetries]=useState(1);
   const [cost,setCost]=useState(''),[inputRate,setInputRate]=useState(''),[outputRate,setOutputRate]=useState('');
   const [settingsOpen,setSettingsOpen]=useState(false),[advanced,setAdvanced]=useState(false);
@@ -125,7 +125,7 @@ export function StudioPanel({studio:s,onClose}:{studio:Studio;onClose:()=>void})
             {provider==='openai'&&<>
               <label>Model <input value={model} onChange={e=>setModel(e.target.value)}/></label>
               <div className="field-pair"><label>Reviews <input type="number" min={0} max={3} value={iterations} onChange={e=>setIterations(Math.max(0,Math.min(3,+e.target.value)))}/></label>
-                <label>Token limit <input type="number" min={512} max={16000} value={maxTokens} onChange={e=>setMaxTokens(Math.max(512,Math.min(16000,+e.target.value)))}/></label></div>
+                <label>Token limit <input type="number" min={512} max={32000} value={maxTokens} onChange={e=>setMaxTokens(Math.max(512,Math.min(32000,+e.target.value)))}/></label></div>
               <label>Critique model <input value={critiqueModel} placeholder="Use drawing model" onChange={e=>setCritiqueModel(e.target.value)}/></label>
               <div className="field-pair">
                 <label>Timeout (s) <input type="number" min={5} max={300} value={timeout} onChange={e=>setTimeoutSeconds(Math.max(5,Math.min(300,+e.target.value)))}/></label>

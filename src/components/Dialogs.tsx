@@ -45,9 +45,9 @@ export function Dialogs({dialog,studio:s,close,open,onImport,onProject}:Props) {
   const number=(label:string,value:number,set:(n:number)=>void,min:number,max:number)=><label>{label}<input type="number" min={min} max={max} value={value} onChange={e=>set(Math.max(min,Math.min(max,+e.target.value||min)))}/></label>;
   if(dialog==='projects')return <Modal title="Projects" onClose={close}>
     <div className="dialog-body">
-      <div className="project-list">{projects.length?projects.map(p=><div className="project-list-row" key={p.id}>
-        <button onClick={()=>void openProject(p.id)}><FolderOpen size={18}/><span><strong>{p.name}</strong><small>{p.assets} assets · {new Date(p.updated).toLocaleDateString()}</small></span>{p.id===s.project.id&&<Check size={16}/>}</button>
-        <button title="Delete project" aria-label={'Delete '+p.name} onClick={async()=>{
+      <div className="project-list">{projects.length?projects.map(p=><div className={'project-list-row '+(p.id===s.project.id?'current':'')} key={p.id}>
+        <button className="project-open" onClick={()=>void openProject(p.id)}><FolderOpen size={18}/><span><strong>{p.name}</strong><small>{p.assets} assets · {new Date(p.updated).toLocaleDateString()}</small></span>{p.id===s.project.id&&<Check size={16} aria-label="Current project"/>}</button>
+        <button className="project-delete" title="Delete project" aria-label={'Delete '+p.name} onClick={async()=>{
           if(!confirm('Permanently delete '+p.name+' and its revision history?'))return;
           try {
             if(p.id===s.project.id) {
