@@ -73,6 +73,14 @@ export function sheetLayout(asset:Asset,opts:ExportOptions) {
 }
 export function metadata(asset:Asset,opts:ExportOptions) {
   const {width,height,rects}=sheetLayout(asset,opts);
+  if(opts.engine==='Tiled' && asset.kind==='tileset') {
+    const columns=Math.min(opts.columns,asset.frames.length),step=opts.scale;
+    return {type:'tileset',version:'1.10',tiledversion:'1.10',name:asset.name,
+      tilewidth:asset.width*step,tileheight:asset.height*step,columns,tilecount:asset.frames.length,
+      image:'sheet.png',imagewidth:width*step,imageheight:height*step,
+      margin:(opts.padding+opts.extrusion)*step,spacing:(opts.spacing+opts.extrusion*2)*step,
+      tiles:asset.frames.flatMap((f,id)=>f.tileMask===undefined?[]:[{id,properties:[{name:'cardinalMask',type:'int',value:f.tileMask}]}])};
+  }
   return {engine:opts.engine,name:asset.name,size:{width,height},anchor:{x:opts.anchorX,y:opts.anchorY},
     frames:rects.map(r=>({...r,anchor:{x:Math.round(r.width*opts.anchorX),y:Math.round(r.height*opts.anchorY)}})),
     tileSize:asset.tileSize??null,tags:asset.tags,identity:asset.identity};
@@ -106,8 +114,16 @@ export async function exportAsset(asset:Asset,opts:ExportOptions,project?:Projec
   if(opts.format==='gif'||opts.format==='webp') {
     const frames=ordered(asset,opts),w=asset.width,h=asset.height;
     if(w*h*frames.length*opts.scale**2>64000000) throw new Error('Animation exceeds the export pixel budget.');
-    const raw=Buffer.concat(frames.map(f=>Buffer.from(pixelBytes(composite(f,w*h)))));
-    let image=sharp(raw,{raw:{width:w,height:h*frames.length,channels:4,pageHeight:h}}).resize(w*opts.scale,h*opts.scale,{kernel:'nearest'});
+    const sw=w*opts.scale,sh=h*opts.scale;
+    const raw=Buffer.alloc(sw*sh*4*frames.length);
+    frames.forEach((f,i)=>{
+      const pixels=composite(f,w*h), bytes=Buffer.from(pixelBytes(pixels));
+      for(let y=0;y<sh;y++)for(let x=0;x<sw;x++) {
+        const from=(Math.floor(y/opts.scale)*w+Math.floor(x/opts.scale))*4,to=(i*sh*sw+y*sw+x)*4;
+        bytes.copy(raw,to,from,from+4);
+      }
+    });
+    const image=sharp(raw,{raw:{width:sw,height:sh*frames.length,channels:4,pageHeight:sh}});
     const delay=frames.map(f=>f.duration);
     const data=opts.format==='gif'?await image.gif({loop:0,delay,keepDuplicateFrames:true}).toBuffer():await image.webp({lossless:true,loop:0,delay}).toBuffer();
     const meta=await sharp(data,{animated:true}).metadata();

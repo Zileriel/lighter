@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { ChevronDown, Download, Settings2, FolderOpen, Check, CloudCheck, PanelsTopLeft, Film, Grid2X2, UserRound, PanelLeftClose, PanelRightClose, PanelLeftOpen, PanelRightOpen, X, Image as ImageIcon, SquareDashedMousePointer, Copy, ClipboardPaste, FlipHorizontal2, FlipVertical2, RotateCw, Scissors, ShieldCheck } from 'lucide-react';
 import { useStudio, api } from './useStudio';
-import { colorNumber, makeFrame, uid, type Asset, type AssetKind, type Project } from './domain';
+import { uid, type Project } from './domain';
 import { Raster, transformRegion, type Region } from './engine';
+import { createTransitions } from './art';
+import { enforcePalette } from './workflows';
 import { PixelCanvas, type Tool } from './components/PixelCanvas';
 import { Explorer } from './components/Explorer';
 import { Toolbar, Timeline, ZoomControls, toolKeys } from './components/Workspace';
 import { StudioPanel } from './components/StudioPanel';
 import { Dialogs, type Dialog } from './components/Dialogs';
 import { IconButton, Logo } from './components/UI';
+import { ImportImage } from './components/ImportImage';
 
 type Workspace='Sprite editor'|'Animation'|'Tileset'|'Character';
 const spaces=[{name:'Sprite editor',icon:PanelsTopLeft},{name:'Animation',icon:Film},{name:'Tileset',icon:Grid2X2},{name:'Character',icon:UserRound}] as const;
@@ -21,6 +24,7 @@ export function App() {
   const [leftOpen,setLeftOpen]=useState(true),[rightOpen,setRightOpen]=useState(true);
   const [leftWidth,setLeftWidth]=useState(238),[rightWidth,setRightWidth]=useState(320);
   const [menu,setMenu]=useState<{x:number;y:number}|null>(null);
+  const [importImage,setImportImage]=useState<File|null>(null);
   const [tilePreview,setTilePreview]=useState(false);
   const file=useRef<HTMLInputElement>(null),clipboard=useRef<{pixels:number[];w:number;h:number}|null>(null);
   useEffect(()=>{document.documentElement.dataset.theme=localStorage.getItem('pixel-theme')??'dark';},[]);
@@ -85,16 +89,7 @@ export function App() {
         if(!p.id)throw new Error('Invalid project file.');
         p.id=uid();p.updated=new Date().toISOString();await api.put(p);s.install(p);setDialog(null);s.setNotice('Project imported.');return;
       }
-      const bitmap=await createImageBitmap(f);
-      if(bitmap.width>256||bitmap.height>256)throw new Error('Images must be at most 256 × 256 pixels. Import a smaller sprite.');
-      const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
-      const ctx=c.getContext('2d')!;ctx.drawImage(bitmap,0,0);const bytes=ctx.getImageData(0,0,c.width,c.height).data;
-      const frame=makeFrame(c.width,c.height);
-      for(let i=0;i<frame.layers[0].pixels.length;i++)frame.layers[0].pixels[i]=bytes[i*4+3]<128?0:((bytes[i*4]<<24)|(bytes[i*4+1]<<16)|(bytes[i*4+2]<<8)|255)>>>0;
-      const name=f.name.replace(/\.[^.]+$/,'').slice(0,100)||'Imported sprite';
-      const asset:Asset={id:uid(),name,kind:'sprite',width:c.width,height:c.height,frames:[frame],style:s.project.rules.style,perspective:'Side view',tags:[],revisions:[],
-        identity:{id:uid(),description:name,palette:[...s.project.palette],proportions:'',features:[],lighting:s.project.rules.lighting,approved:false}};
-      s.commit(p=>p.assets.push(asset));s.selectAsset(asset);setDialog(null);s.setNotice('Sprite imported.');bitmap.close();
+      setDialog(null);setImportImage(f);
     } catch(err){s.setNotice((err as Error).message);}
   };
   const onProject=(p:Project)=>{s.install(p);setWorkspace('Sprite editor');setTilePreview(false);};
@@ -134,6 +129,11 @@ export function App() {
           </>:workspace==='Tileset'?<>
             <label><input type="checkbox" checked={tilePreview} onChange={e=>setTilePreview(e.target.checked)}/> Tilemap preview</label>
             <span>Tile size {asset.tileSize??asset.width} px</span>
+            <button onClick={()=>{
+              const a=createTransitions((asset.name+' transitions').slice(0,100),asset.width,asset.height);
+              if(s.project.rules.strictPalette)enforcePalette(a,s.project.palette);
+              s.commit(p=>p.assets.push(a));s.selectAsset(a);setTilePreview(true);
+            }}>Build transitions</button>
           </>:<span><ShieldCheck size={14}/> {asset.identity.approved?'Approved identity':'Character identity'} · {asset.identity.lighting}</span>}
         </div>}
         <div className="stage-wrap" onContextMenu={e=>{e.preventDefault();setMenu({x:e.clientX,y:e.clientY});}}>
@@ -157,6 +157,7 @@ export function App() {
     </footer>
     <input ref={file} type="file" hidden accept=".json,.png,.gif,.webp,.jpg,.jpeg" onChange={e=>void importFile(e)}/>
     {dialog&&<Dialogs key={dialog} dialog={dialog} studio={s} close={()=>setDialog(null)} open={setDialog} onImport={()=>file.current?.click()} onProject={onProject}/>}
+    {importImage&&<ImportImage file={importImage} studio={s} close={()=>setImportImage(null)}/>}
     {menu&&<><div className="menu-dismiss" onClick={()=>setMenu(null)}/><div className="context-menu" style={{left:Math.min(menu.x,window.innerWidth-190),top:Math.min(menu.y,window.innerHeight-225)}}>
       {([['copy','Copy',Copy],['cut','Cut',Scissors],['paste','Paste',ClipboardPaste],['flipX','Flip horizontal',FlipHorizontal2],['flipY','Flip vertical',FlipVertical2],['rotate','Rotate 90°',RotateCw]] as const).map(([id,label,Icon])=>
         <button key={id} onClick={()=>regionAction(id)}><Icon size={15}/>{label}</button>)}

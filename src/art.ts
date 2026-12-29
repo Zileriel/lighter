@@ -124,6 +124,183 @@ export function terrain(r: Raster, seed=1) {
     const tone=colorNumber(rand()>.5?C.green:C.moss);
     for(const [a,b] of [[0,0],[1,-1],[2,-1]]) r.set((x+a+w)%w,(y+b+h)%h,tone);
   }
+  const edge=colorNumber(C.leaf);
+  r.rect(0,0,w,1,edge);r.rect(0,h-1,w,1,edge);r.rect(0,0,1,h,edge);r.rect(w-1,0,1,h,edge);
+}
+export function sword(r:Raster) {
+  const {p,l,b}=painter(r);
+  p('ink',[[4,31],[10,23],[9,20],[13,17],[16,18],[26,5],[31,2],[30,11],[19,24],[20,27],[16,29],[13,27],[8,35],[5,36],[2,34]]);
+  p('steel',[[14,21],[26,7],[29,5],[28,11],[18,23],[16,25]]);
+  p('light',[[15,20],[26,7],[29,5],[20,18],[17,22]]);
+  l('silver',18,18,27,8);l('blue',20,21,28,12);
+  p('bronze',[[9,20],[11,19],[20,26],[18,28],[15,25]]);
+  l('shine',11,20,18,26);
+  p('leather',[[11,25],[14,27],[7,34],[4,32]]);
+  l('gold',8,29,10,31);b('gold',3,32,3,3);
+}
+export function tree(r:Raster) {
+  const {p,l,b}=painter(r);
+  p('ink',[[12,21],[20,20],[19,31],[23,35],[19,37],[9,37],[7,35],[12,31]]);
+  p('leather',[[14,22],[18,22],[17,31],[20,35],[15,34],[10,36],[14,30]]);
+  l('bronze',14,25,14,32);
+  p('ink',[[2,19],[5,12],[9,9],[12,4],[19,2],[25,7],[27,12],[31,16],[30,23],[24,27],[18,26],[12,28],[6,25]]);
+  p('moss',[[3,18],[8,11],[13,6],[20,4],[25,9],[27,15],[29,18],[27,23],[22,25],[17,23],[11,26],[6,23]]);
+  p('leaf',[[5,17],[10,11],[14,7],[20,5],[23,9],[22,15],[17,18],[13,23],[7,22]]);
+  p('green',[[8,15],[12,10],[16,7],[20,7],[19,11],[15,12],[12,17],[8,19]]);
+  p('green',[[19,16],[23,12],[26,15],[27,18],[22,20],[18,20]]);
+  l('lime',12,11,15,9);l('lime',9,15,11,13);b('lime',21,15,2,1);
+}
+export function building(r:Raster,iso=true) {
+  const {p,l,b}=painter(r);
+  if(iso) {
+    p('ink',[[2,17],[17,9],[30,16],[30,29],[16,38],[2,30]]);
+    p('leather',[[3,18],[16,25],[16,36],[3,29]]);
+    p('brown',[[17,25],[29,18],[29,28],[17,35]]);
+    p('ink',[[1,16],[15,4],[19,3],[31,15],[30,19],[17,27],[1,19]]);
+    p('wine',[[2,16],[15,5],[18,5],[29,16],[17,23]]);
+    p('red',[[3,16],[15,6],[18,6],[16,14],[16,22]]);
+    for(let i=0;i<4;i++){l('rose',5+i*3,15-i*2,15+i,20-i*2);l('shade',18+i*2,8+i*2,19+i*2,17+i);}
+    p('ink',[[8,25],[12,27],[12,33],[8,31]]);l('gold',9,26,9,30);
+    p('ink',[[21,26],[25,24],[25,30],[21,32]]);l('gold',22,27,24,26);
+  } else {
+    p('ink',[[3,17],[16,4],[29,17],[29,36],[3,36]]);
+    b('leather',5,18,22,16);p('wine',[[2,17],[16,5],[30,17]]);
+    l('red',4,16,16,6);b('ink',13,24,6,11);b('brown',14,25,4,10);
+    b('gold',6,22,5,5);b('gold',22,22,4,5);
+  }
+}
+export function creature(r:Raster) {
+  const {p,l,b,e}=painter(r);
+  p('ink',[[3,28],[8,25],[12,20],[15,15],[23,15],[26,21],[27,29],[24,34],[13,35],[8,31],[4,32],[1,29]]);
+  p('moss',[[4,28],[10,25],[15,18],[22,18],[25,23],[24,30],[20,33],[13,32],[9,29]]);
+  p('leaf',[[10,25],[15,19],[21,19],[23,23],[18,27],[12,29]]);
+  p('ink',[[17,13],[20,8],[22,9],[25,4],[26,10],[30,13],[30,18],[25,21],[20,20],[17,17]]);
+  p('green',[[18,14],[21,10],[24,11],[26,8],[26,12],[29,14],[28,17],[24,19],[20,18]]);
+  p('lime',[[19,13],[21,10],[23,11],[22,14]]);
+  b('ink',24,13,3,2);b('shine',25,13,1,1);l('brown',26,18,29,17);
+  p('ink',[[12,27],[16,26],[18,30],[17,35],[12,35],[11,33],[14,31]]);
+  p('leaf',[[13,28],[16,28],[16,32],[14,33],[12,33]]);
+  e('gold',19,30,4,4);l('lime',13,22,17,19);
+}
+export function chest(r:Raster) {
+  const {p,l,b}=painter(r);
+  p('ink',[[3,19],[6,13],[13,10],[23,12],[29,18],[29,30],[23,34],[5,31],[2,26]]);
+  p('leather',[[4,19],[7,14],[14,12],[22,14],[26,18],[22,22],[5,21]]);
+  p('bronze',[[6,16],[12,13],[17,14],[14,18],[5,19]]);
+  p('brown',[[4,22],[22,25],[27,20],[27,29],[22,32],[5,29]]);
+  p('leather',[[5,23],[21,26],[21,30],[6,28]]);
+  l('gold',4,20,22,23);l('bronze',22,23,28,19);
+  b('gold',12,22,4,6);b('brown',13,24,2,2);
+}
+export function knightView(r:Raster,direction:string,phase:number,motion='walk') {
+  const {p,l,b}=painter(r),rear=['North','Northeast','Northwest'].includes(direction);
+  const side=['East','West'].includes(direction), mirror=direction==='West';
+  // Project geometry before rasterization so the target grid remains native.
+  if(mirror || ['Southeast','Southwest','Northeast','Northwest'].includes(direction)) {
+    const reverse=direction==='West',east=direction.endsWith('east');
+    const map=(x:number,y:number):XY=>[reverse?31-x:Math.round(16+(x-16)*(x<16?(east ? .78 : 1.04):(east ? 1.04 : .78))),y];
+    class Projected extends Raster {
+      override polygon(pts:{x:number;y:number}[],c:number) {r.polygon(pts.map(q=>{const [x,y]=map(q.x,q.y);return {x,y};}),c);}
+      override line(x:number,y:number,a:number,b:number,c:number) {const s=map(x,y),e=map(a,b);r.line(s[0],s[1],e[0],e[1],c);}
+      override rect(x:number,y:number,w:number,h:number,c:number) {this.polygon([{x,y},{x:x+w-1,y},{x:x+w-1,y:y+h-1},{x,y:y+h-1}],c);}
+    }
+    knightView(new Projected(32,40,r.pixels),reverse?'East':rear?'North':'South',phase,motion);
+    return;
+  }
+  const wave=Math.sin(phase*Math.PI*2), lift=Math.cos(phase*Math.PI*2);
+  const action=motion.toLowerCase(), running=/run|heavy/.test(action), jumping=/jump/.test(action);
+  const step=Math.round(wave*(running?4:3)), bob=/idle/.test(action)?0:Math.round((1-lift)*(jumping?3:1));
+  const shift=jumping?-bob:0;
+  // Cape
+  p('ink',[[10,14],[19,13],[23,18],[24,28],[20,33],[14,32],[7,35],[5,30],[7,20]]);
+  p('wine',[[10,16],[18,15],[21,19],[22,27],[19,31],[14,30],[7,33],[8,24]]);
+  p('red',[[10,17],[14,16],[12,24],[8,30],[8,24]]);
+  // Two articulated legs keep their contact points in opposite phases.
+  for(const [x,off] of [[11,step],[18,-step]]) {
+    const yy=shift;
+    p('ink',[[x,25+yy],[x+5,25+yy],[x+4+off,32+yy],[x+6+off,35+yy],[x+5+off,37+yy],[x-1+off,37+yy],[x-2+off,35+yy],[x+off,31+yy]]);
+    p('steel',[[x+1,26+yy],[x+4,26+yy],[x+3+off,32+yy],[x+off,34+yy],[x+off,31+yy]]);
+    l('blue',x+1,28+yy,x+1+off,32+yy);
+    p('leather',[[x-1+off,34+yy],[x+3+off,34+yy],[x+5+off,35+yy],[x+4+off,36+yy],[x-1+off,36+yy]]);
+    l('bronze',x+off,34+yy,x+3+off,34+yy);
+  }
+  const y=shift;
+  p('ink',[[10,15+y],[17,13+y],[22,16+y],[23,23+y],[20,28+y],[12,29+y],[9,24+y],[8,19+y]]);
+  p('steel',[[11,16+y],[17,15+y],[21,17+y],[21,23+y],[18,26+y],[12,26+y],[10,22+y]]);
+  if(rear) {
+    p('wine',[[11,16+y],[18,15+y],[21,18+y],[20,25+y],[14,29+y],[10,26+y]]);
+    p('red',[[11,17+y],[15,16+y],[14,24+y],[11,26+y]]);
+    l('gold',11,17+y,19,17+y);
+  } else {
+    p('mid',[[11,17+y],[16,15+y],[19,17+y],[17,22+y],[12,23+y],[10,20+y]]);
+    p('blue',[[12,17+y],[16,16+y],[17,18+y],[14,21+y],[11,21+y]]);
+    l('light',12,17+y,15,16+y);
+  }
+  l('gold',11,24+y,20,23+y);b('brown',12,26+y,8,2);b('gold',15,25+y,3,2);
+  p('ink',[[10,5+y],[14,3+y],[19,4+y],[22,7+y],[22,12+y],[19,16+y],[13,16+y],[9,12+y],[8,8+y]]);
+  p('steel',[[10,6+y],[14,4+y],[19,5+y],[21,8+y],[20,12+y],[17,15+y],[12,14+y],[10,11+y]]);
+  p('mid',[[10,7+y],[14,5+y],[18,5+y],[19,8+y],[16,11+y],[11,11+y]]);
+  p('blue',[[11,7+y],[14,5+y],[17,6+y],[15,8+y],[11,9+y]]);
+  l('light',12,6+y,15,5+y);
+  if(rear) {
+    l('gold',12,12+y,19,12+y);b('blue',12,10+y,7,1);
+  } else if(side) {
+    p('ink',[[16,9+y],[22,9+y],[21,12+y],[17,14+y]]);
+    l('shine',18,10+y,21,10+y);
+  } else {
+    p('ink',[[11,10+y],[20,10+y],[19,13+y],[14,14+y],[12,13+y]]);
+    l('gold',12,10+y,19,10+y);b('shine',13,11+y,2,1);b('shine',17,11+y,2,1);
+  }
+  p('ink',[[11,5+y],[9,4+y],[8,2+y],[10,0+y],[15,0+y],[18,2+y],[19,4+y],[15,4+y],[12,6+y]]);
+  p('red',[[10,2+y],[12,1+y],[15,1+y],[17,2+y],[14,3+y],[11,4+y]]);
+  l('rose',11,2+y,14,1+y);b('gold',13,4+y,4,1);
+  const swordLeft=!side&&!rear, handX=swordLeft?7:24;
+  const attack=/attack|cast|swing|strike/.test(action);
+  const angle=attack?(-.15+Math.max(0,wave)*1.25)*(swordLeft?-1:1):side?Math.round(wave)*.08:0;
+  const handY=22+y+(attack?Math.round(-Math.max(0,wave)*3):0);
+  const armX=swordLeft?9:22;
+  p('ink',[[armX-2,16+y],[armX+2,16+y],[handX+2,21+y],[handX+1,25+y],[handX-2,24+y],[armX-3,20+y]]);
+  p('mid',[[armX-1,17+y],[armX+1,17+y],[handX+1,21+y],[handX-1,23+y],[armX-2,20+y]]);
+  l('light',armX-1,17+y,armX+1,17+y);b('bronze',handX-1,handY,3,3);
+  const rotate=(pts:XY[])=>pts.map(([x,yy]):XY=>{
+    const dx=x,dy=yy;
+    return [Math.round(handX+dx*Math.cos(angle)-dy*Math.sin(angle)),Math.round(handY+dx*Math.sin(angle)+dy*Math.cos(angle))];
+  });
+  p('ink',rotate([[-2,0],[-1,-12],[2,-19],[4,-13],[2,0]]));
+  p('light',rotate([[-1,-2],[0,-12],[2,-17],[1,-10],[1,-2]]));
+  p('silver',rotate([[0,-8],[1,-13],[2,-17],[1,-10]]));
+  p('bronze',rotate([[-4,0],[4,0],[4,2],[-4,2]]));
+  p('gold',rotate([[-3,0],[3,0],[3,1],[-3,1]]));
+  // Shield is carried on the opposite arm.
+  const sx=swordLeft?24:7;
+  p('ink',[[sx-4,20+y],[sx,18+y],[sx+5,20+y],[sx+5,26+y],[sx,32+y],[sx-4,27+y]]);
+  p('bronze',[[sx-3,21+y],[sx,19+y],[sx+4,21+y],[sx+4,26+y],[sx,30+y],[sx-3,26+y]]);
+  p('steel',[[sx-2,22+y],[sx,20+y],[sx+3,22+y],[sx+3,25+y],[sx,29+y],[sx-2,26+y]]);
+  l('gold',sx,21+y,sx,27+y);l('gold',sx-2,24+y,sx+2,24+y);
+}
+export function knightOverhead(r:Raster,phase=0) {
+  const {p,l,b,e}=painter(r),step=Math.round(Math.sin(phase*Math.PI*2)*2);
+  e('ink',7,8,18,24);e('wine',8,9,16,21);
+  p('steel',[[9,14],[14,10],[21,12],[23,18],[21,24],[13,26],[8,21]]);
+  e('mid',6,15,7,9);e('blue',7,16,5,5);e('mid',20,15,7,9);
+  e('ink',10,10,12,13);e('mid',11,11,10,11);e('blue',12,12,7,7);
+  l('light',13,13,16,12);l('red',15,11,16,20);l('gold',13,21,19,21);
+  b('leather',12,26+step,4,5);b('leather',18,26-step,4,5);
+  p('ink',[[25,12],[28,4],[30,2],[30,10],[27,23]]);
+  l('light',27,17,29,5);l('gold',24,20,29,21);
+  e('bronze',3,19,9,12);e('steel',4,20,7,10);l('gold',7,22,7,27);
+}
+export function transitionTile(r:Raster,mask:number) {
+  const w=r.width,h=r.height,grass=colorNumber(C.leaf),dirt=colorNumber(C.leather),edge=colorNumber(C.moss);
+  r.rect(0,0,w,h,grass);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++) {
+    const distance=Math.min(mask&1?Infinity:y,mask&2?Infinity:w-1-x,mask&4?Infinity:h-1-y,mask&8?Infinity:x);
+    if(distance<Math.max(1,Math.floor(Math.min(w,h)/5)))r.set(x,y,dirt);
+    else if(distance<Math.max(2,Math.floor(Math.min(w,h)/5)+1))r.set(x,y,edge);
+    else if(x>1&&y>1&&x<w-2&&y<h-2&&(x*7+y*11)%23===0)r.set(x,y,colorNumber(C.green));
+  }
+  // Corners use a common color so every legal edge pairing agrees.
+  for(const [x,y] of [[0,0],[w-1,0],[0,h-1],[w-1,h-1]])r.set(x,y,edge);
 }
 function fit(r:Raster, draw:(r:Raster)=>void, bw=32,bh=40) {
   const scale=Math.min(r.width/bw,r.height/bh);
@@ -137,7 +314,8 @@ function fit(r:Raster, draw:(r:Raster)=>void, bw=32,bh=40) {
   }
   draw(new Geometry(bw,bh,r.pixels));
 }
-export function createAsset(name:string, kind:AssetKind, width:number, height:number, motif:string, count=1, directions=['South']): Asset {
+export type ArtOptions={style:string;perspective:string;motion:string;directional?:boolean};
+export function createAsset(name:string, kind:AssetKind, width:number, height:number, motif:string, count=1, directions=['South'],options?:ArtOptions): Asset {
   const frames:Frame[]=[];
   for(const direction of directions) for(let i=0;i<count;i++) {
     const f=makeFrame(width,height); f.direction=direction;
@@ -145,12 +323,34 @@ export function createAsset(name:string, kind:AssetKind, width:number, height:nu
     if(motif==='terrain') terrain(r);
     else if(motif==='potion') fit(r,potion,32,36);
     else if(motif==='crystal') fit(r,crystal,32,36);
+    else if(motif==='sword') fit(r,sword,32,36);
+    else if(motif==='tree') fit(r,tree,32,40);
+    else if(motif==='building') fit(r,rr=>building(rr,!options||/iso|dimetric|three.quarter|angled|oblique/i.test(options.perspective)),32,40);
+    else if(motif==='creature') fit(r,creature,32,40);
+    else if(motif==='chest') fit(r,chest,32,36);
+    else if(options) fit(r,rr=>{
+      if(/^(top.down|overhead)$/i.test(options.perspective)) {f.direction='Overhead';knightOverhead(rr,i/count);}
+      else {
+        const view=directions.length===1 && !options.directional ? /rear/i.test(options.perspective)?'North':/front/i.test(options.perspective)?'South':
+          /side/i.test(options.perspective)?'East':/isometric|dimetric|three.quarter|angled|oblique/i.test(options.perspective)?'Southeast':direction : direction;
+        f.direction=view;knightView(rr,view,i/count,options.motion);
+      }
+    });
     else fit(r,rr=>knight(rr,direction,i/count));
     frames.push(f);
   }
-  return {id:uid(),name,kind,width,height,frames,style:'Classic RPG',perspective:'Side view',tags:[],
+  return {id:uid(),name,kind,width,height,frames,style:options?.style??'Classic RPG',perspective:options?.perspective??'Side view',tags:[],
     identity:{id:uid(),description:name,palette:[...DEFAULT_PALETTE],proportions:'Compact 2:5 head to body',features:[motif],lighting:'Upper left',approved:false},
     revisions:[]};
+}
+export function createTransitions(name:string,width:number,height:number):Asset {
+  const asset=createAsset(name,'tileset',width,height,'terrain');
+  asset.frames=[];
+  for(let mask=0;mask<16;mask++) {
+    const f=makeFrame(width,height);f.tileMask=mask;f.direction='Mask '+mask;
+    transitionTile(new Raster(width,height,f.layers[0].pixels),mask);asset.frames.push(f);
+  }
+  asset.tileSize=Math.min(width,height);asset.tags=['autotile','cardinal'];return asset;
 }
 export function applyCommands(r:Raster, commands:DrawCommand[]) { for(const c of commands) r.execute(c); }
 export function sampleProject(): Project {

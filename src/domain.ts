@@ -1,7 +1,7 @@
 export type Point = { x: number; y: number };
 export type AssetKind = 'sprite' | 'character' | 'tileset' | 'effect';
 export type Layer = { id: string; name: string; visible: boolean; locked: boolean; pixels: number[] };
-export type Frame = { id: string; duration: number; direction: string; locked: boolean; layers: Layer[] };
+export type Frame = { id: string; duration: number; direction: string; locked: boolean; layers: Layer[]; tileMask?: number };
 export type Identity = {
   id: string; description: string; palette: string[]; proportions: string;
   features: string[]; lighting: string; approved: boolean;
@@ -14,6 +14,7 @@ export type Asset = {
 export type Project = {
   version: 1; id: string; name: string; updated: string; assets: Asset[];
   palette: string[]; rules: { lighting: string; strictPalette: boolean; style: string };
+  conversations?: { date:string; prompt:string; operation:'create'|'animate'|'edit'; assetId:string; notes:string[]; usage?:{input:number;output:number;cost?:number} }[];
 };
 export const uid = () => globalThis.crypto.randomUUID();
 export const DEFAULT_PALETTE = [

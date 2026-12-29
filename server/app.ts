@@ -5,6 +5,7 @@ import { ProjectStore } from './store';
 import { assetSchema, projectSchema, requestSchema } from './schema';
 import { providerAvailable, runAgent } from './agent';
 import { exportAsset, exportOptions } from './exporter';
+import { imageImportSchema, importImage } from './importer';
 
 export function createApp(directory=process.env.PIXEL_DATA_DIR||path.resolve('.pixel-projects')) {
   const app=express(), store=new ProjectStore(directory);
@@ -26,6 +27,11 @@ export function createApp(directory=process.env.PIXEL_DATA_DIR||path.resolve('.p
   app.use('/api',express.json({limit:'64mb'}));
   app.get('/api/status',(_req,res)=>res.json({provider:providerAvailable(),version:'1.0.0'}));
   app.get('/api/projects',async (_req,res)=>res.json(await store.list()));
+  app.get('/api/projects/:id/history',async (req,res)=>res.json(await store.history(req.params.id)));
+  app.get('/api/projects/:id/history/:revision',async (req,res)=>{
+    try {res.json(await store.revision(req.params.id,req.params.revision));}
+    catch {res.status(404).json({error:'Revision could not be opened.'});}
+  });
   app.get('/api/projects/:id',async (req,res)=>{
     try {res.json(await store.read(req.params.id));} catch {res.status(404).json({error:'Project could not be opened.'});}
   });
@@ -56,6 +62,10 @@ export function createApp(directory=process.env.PIXEL_DATA_DIR||path.resolve('.p
     const name=body.asset.name.replace(/[^a-z0-9_-]+/gi,'-').slice(0,80)||'asset';
     res.setHeader('Content-Type',result.mime);
     res.setHeader('Content-Disposition','attachment; filename="'+name+'.'+result.ext+'"');res.send(result.data);
+  });
+  app.post('/api/import-image',async (req,res)=>{
+    const input=imageImportSchema.parse(req.body);
+    res.json(await importImage(input));
   });
   app.use('/api',(_req,res)=>res.status(404).json({error:'Unknown endpoint.'}));
   app.use((error:unknown,_req:Request,res:Response,next:NextFunction)=>{

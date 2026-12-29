@@ -25,8 +25,8 @@ function recovery(mode:'read'|'write',project?:Project):Promise<Project|undefine
 }
 export function useStudio() {
   const [project,setProject]=useState<Project>(sampleProject),ref=useRef(project);
-  const [assetId,setAssetId]=useState(project.assets[0]?.id),[frameIndex,setFrameIndex]=useState(0);
-  const [layerId,setLayerId]=useState(project.assets[0]?.frames[0].layers[0].id);
+  const [assetId,setAssetId]=useState<string|undefined>(project.assets[0]?.id),[frameIndex,setFrameIndex]=useState(0);
+  const [layerId,setLayerId]=useState<string|undefined>(project.assets[0]?.frames[0].layers[0].id);
   const [loaded,setLoaded]=useState(false),[saveStatus,setSaveStatus]=useState('Loading');
   const [providerAvailable,setProviderAvailable]=useState(false),[notice,setNotice]=useState('');
   const [activity,setActivity]=useState<Activity[]>([]),[busy,setBusy]=useState(false);
@@ -85,7 +85,7 @@ export function useStudio() {
   const safeFrame=Math.min(frameIndex,Math.max(0,(asset?.frames.length??1)-1));
   const frame=asset?.frames[safeFrame];
   const layer=frame?.layers.find(l=>l.id===layerId)??frame?.layers[frame.layers.length-1];
-  const selectAsset=(a:Asset)=>{setAssetId(a.id);setFrameIndex(0);setLayerId(a.frames[0].layers[0].id);setSelection(null);};
+  const selectAsset=(a:Asset|undefined)=>{setAssetId(a?.id);setFrameIndex(0);setLayerId(a?.frames[0].layers[0].id);setSelection(null);};
   const editAsset=(edit:(a:Asset)=>void,id=asset?.id)=>commit(p=>{const a=p.assets.find(a=>a.id===id);if(a)edit(a);});
   const cancel=()=>{controller.current?.abort();controller.current=null;setBusy(false);setActivity(a=>[...a,{stage:'Cancelled',message:'Generation stopped.'}]);};
   const generate=async(req:GenerationRequest)=>{
@@ -114,9 +114,13 @@ export function useStudio() {
       commit(p=>{
         if(req.operation==='edit' && sourceId) {const i=p.assets.findIndex(a=>a.id===sourceId);if(i>=0)p.assets[i]=generated;}
         else {if(req.operation==='animate') {generated.id=uid();generated.name=(generated.name+' animation').slice(0,100);}p.assets.push(generated);}
+        p.conversations=[...(p.conversations??[]),{date:new Date().toISOString(),prompt:req.prompt,operation:req.operation,
+          assetId:generated.id,notes:result!.notes.map(n=>n.slice(0,500)).slice(0,50),...(result!.usage?{usage:result!.usage}:{})}].slice(-200);
       });
       selectAsset(generated);
-      setActivity(a=>[...a,{stage:'Complete',message:result!.notes.join(' ')||'Artwork is ready.'}]);
+      setActivity(a=>[...a,{stage:'Complete',message:(result!.notes.join(' ')||'Artwork is ready.')+
+        (result!.usage?' · '+result!.usage.input+' input / '+result!.usage.output+' output tokens':'')+
+        (result!.usage?.cost!==undefined?' · estimated $'+result!.usage.cost.toFixed(4):'')}]);
       setNotice('Artwork added to the project.');
     } catch(e) {if(!control.signal.aborted){const message=e instanceof Error?e.message:'Generation failed.';setActivity(a=>[...a,{stage:'Error',message}]);setNotice(message);}}
     finally {if(controller.current===control){controller.current=null;setBusy(false);}}

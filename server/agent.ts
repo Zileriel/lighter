@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { createAsset } from '../src/art';
 import { cloneFrame, composite, type Asset, type Frame } from '../src/domain';
 import { analyze, Raster, validateAsset, type DrawCommand } from '../src/engine';
-import { animateAsset, applyRevision, enforcePalette, localGenerate, type Activity, type GenerationRequest, type GenerationResult } from '../src/workflows';
+import { animateAsset, applyRevision, enforcePalette, localGenerate, paletteCommands, type Activity, type GenerationRequest, type GenerationResult } from '../src/workflows';
 import { commandSchema } from './schema';
 import { framePng } from './render';
 
@@ -46,18 +46,19 @@ function endpoint() {
   return base+'/responses';
 }
 export function providerAvailable() { return Boolean(process.env.OPENAI_API_KEY || process.env.OPENAI_BASE_URL); }
-async function ask(req:GenerationRequest, instruction:string, reference:Asset|undefined, signal:AbortSignal, maxOutput:number) {
+async function ask(req:GenerationRequest, instruction:string, reference:Asset|undefined, signal:AbortSignal, maxOutput:number,model=req.model) {
   const key=process.env.OPENAI_API_KEY;
   if(!providerAvailable()) throw new Error('Set OPENAI_API_KEY on the studio server to enable the OpenAI provider.');
   const content:object[]=[{type:'input_text',text:instruction}];
   if(reference) content.push(imageInput(reference,reference.frames[req.frameIndex??0]));
-  const body={model:req.model,input:[{role:'system',content:
+  const body={model,input:[{role:'system',content:
     'You are a skilled pixel artist. Return an ordered program of pixel-native drawing operations. Use compact polygons and clusters for silhouettes, shadows, highlights and selective outlines. Coordinates are integer native pixels, origin top left. All commands use color as #RRGGBB; unused numeric fields may be 0, points may be empty, from may be #000000. Never output code. For edits preserve unrelated pixels. Critique the supplied preview and propose only targeted corrections when asked.'},
     {role:'user',content}],text:{format:responseFormat},max_output_tokens:maxOutput};
-  for(let attempt=0;attempt<2;attempt++) {
+  const retries=req.retries??1;
+  for(let attempt=0;attempt<=retries;attempt++) {
     const response=await fetch(endpoint(),{method:'POST',headers:{'Content-Type':'application/json',...(key?{Authorization:'Bearer '+key}:{})},
-      body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(90000)])});
-    if((response.status===429 || response.status>=500) && attempt===0) {
+      body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout((req.timeoutSeconds??90)*1000)])});
+    if((response.status===429 || response.status>=500) && attempt<retries) {
       await new Promise<void>((resolve,reject)=>{const t=setTimeout(resolve,750);signal.addEventListener('abort',()=>{clearTimeout(t);reject(signal.reason);},{once:true});});
       continue;
     }
@@ -89,13 +90,22 @@ export async function runAgent(req:GenerationRequest, emit:Emit, signal:AbortSig
     stage('Validating','Checking dimensions, palette and pixel structure.');
     return result;
   }
-  const usage={input:0,output:0}, notes:string[]=[];
+  const usage:{input:number;output:number;cost?:number}={input:0,output:0}, notes:string[]=[];
+  if(req.maxCost!==undefined && (req.inputRate===undefined||req.outputRate===undefined))
+    throw new Error('Enter input and output prices to use a cost limit.');
+  if(req.inputRate!==undefined && req.outputRate!==undefined)usage.cost=0;
   // The token allowance is shared across planning and critique calls.
   let remaining=req.maxTokens;
-  const call=async (instruction:string,ref?:Asset)=>{
+  const call=async (instruction:string,ref?:Asset,review=false)=>{
     if(remaining<512) throw new Error('The generation token budget is exhausted.');
-    const response=await ask(req,instruction,ref,signal,remaining);
+    const allowance=Math.min(remaining,Math.max(512,Math.floor(req.maxTokens/Math.max(2,req.iterations+1))));
+    if(req.maxCost!==undefined) {
+      const estimate=((Buffer.byteLength(instruction)+512+(ref?8192:0))*(req.inputRate??0)+allowance*(req.outputRate??0))/1000000;
+      if((usage.cost??0)+estimate>req.maxCost)throw new Error('The estimated provider cost would exceed the configured limit.');
+    }
+    const response=await ask(req,instruction,ref,signal,allowance,review?(req.critiqueModel||req.model):req.model);
     remaining-=response.usage.output; usage.input+=response.usage.input;usage.output+=response.usage.output;
+    if(usage.cost!==undefined)usage.cost=(usage.input*(req.inputRate??0)+usage.output*(req.outputRate??0))/1000000;
     return response;
   };
   const brief='Request: '+req.prompt+'\nCanvas: '+req.width+' by '+req.height+
@@ -106,6 +116,7 @@ export async function runAgent(req:GenerationRequest, emit:Emit, signal:AbortSig
     stage('Drawing','Building the silhouette, materials and details.');
     const plan=await call(brief+' Create a complete drawing program on a transparent canvas.');
     asset=createAsset(plan.name,req.kind,req.width,req.height,'potion');
+    asset.identity.features=[req.prompt.slice(0,100)];asset.identity.description=req.prompt.slice(0,500);asset.identity.palette=[...req.palette];
     asset.frames[0].layers[0].pixels.fill(0);
     const raster=new Raster(asset.width,asset.height,asset.frames[0].layers[0].pixels);
     plan.commands.forEach(c=>raster.execute(c)); notes.push(...plan.issues);
@@ -120,7 +131,7 @@ export async function runAgent(req:GenerationRequest, emit:Emit, signal:AbortSig
     const target=asset.frames[req.frameIndex??0];
     if(!target) throw new Error('The selected frame does not exist.');
     const single={...asset,frames:[target]};
-    const revised=applyRevision(single,plan.commands,req.region,req.lockedColors);
+    const revised=applyRevision(single,req.strict?paletteCommands(plan.commands,req.palette):plan.commands,req.region,req.lockedColors);
     asset.frames[req.frameIndex??0]=revised.frames[0];notes.push(...plan.issues);
   } else {
     stage('Animating','Constructing coordinated poses from the shared artwork.');
@@ -139,12 +150,12 @@ export async function runAgent(req:GenerationRequest, emit:Emit, signal:AbortSig
       }
     }
   }
-  if(req.strict) enforcePalette(asset,req.palette);
+  if(req.strict && req.operation!=='edit') enforcePalette(asset,req.palette);
   stage('Inspecting','Rendering the result and checking technical constraints.');
   let best=quality(asset,req);
   for(let i=0;i<req.iterations && remaining>=512 && req.operation!=='edit';i++) {
     const critique=await call('Inspect this pixel art against the brief. '+brief+
-      ' Identify specific visible issues. If useful, return targeted commands to correct them; otherwise return an empty commands array.',asset);
+      ' Identify specific visible issues. If useful, return targeted commands to correct them; otherwise return an empty commands array.',asset,true);
     notes.push(...critique.issues);
     if(!critique.commands.length) break;
     stage('Revising','Testing targeted corrections against the previous version.');
@@ -154,6 +165,7 @@ export async function runAgent(req:GenerationRequest, emit:Emit, signal:AbortSig
     if(score>=best && score>0) {asset=candidate;best=score;} else {notes.push('A revision was discarded after technical review.');break;}
   }
   const issues=validateAsset(asset,req.strict?req.palette:undefined);
+  if(!analyze(asset.frames[0],asset.width,asset.height).bounds)throw new Error('The provider produced an empty canvas.');
   stage('Validating',issues.length?'Reviewing remaining technical issues.':'Final pixel and palette checks passed.');
   return {asset,notes:[...new Set([...notes,...issues])],usage,score:best};
 }

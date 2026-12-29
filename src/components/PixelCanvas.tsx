@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { colorHex, colorNumber, composite, pixelBytes, type Asset, type Frame } from '../domain';
 import { Raster, transformRegion, type Region } from '../engine';
+import { TileMap } from './TileMap';
 export type Tool='pencil'|'eraser'|'fill'|'eyedropper'|'line'|'rect'|'ellipse'|'select'|'move';
 export function Thumbnail({asset,frame=0,className=''}:{asset:Asset;frame?:number;className?:string}) {
   const ref=useRef<HTMLCanvasElement>(null), f=asset.frames[Math.min(frame,asset.frames.length-1)];
@@ -24,7 +25,7 @@ export function PixelCanvas(props:Props) {
   const frame=asset.frames[frameIndex]??asset.frames[0];
   const layer=frame.layers.find(l=>l.id===layerId)??frame.layers[frame.layers.length-1];
   const fit=Math.max(1,Math.floor(Math.min((size.w-64)/asset.width,(size.h-16)/asset.height)));
-  const scale=zoom??Math.min(16,fit);
+  const scale=zoom??Math.min(16,tilePreview?Math.max(1,Math.floor(Math.min(size.w/(asset.width*6+2),size.h/(asset.height*6+2)))):fit);
   useEffect(()=>{
     if(!stage.current)return;
     const observer=new ResizeObserver(([e])=>setSize({w:e.contentRect.width,h:e.contentRect.height}));
@@ -111,9 +112,7 @@ export function PixelCanvas(props:Props) {
   };
   const canvasStyle={width:asset.width*scale,height:asset.height*scale};
   return <div className="canvas-stage" ref={stage} onPointerLeave={()=>onCursor(null)}>
-    {tilePreview ? <div className="tile-preview" style={{gridTemplateColumns:'repeat(4, '+asset.width*scale+'px)'}}>
-      {Array.from({length:16},(_,i)=><Thumbnail key={i} asset={asset} frame={frameIndex} />)}
-    </div> : <div className="canvas-center">
+    {tilePreview ? <TileMap key={asset.id} asset={asset} frame={frameIndex} scale={scale}/> : <div className="canvas-center">
       <div className="canvas-paper checker" style={{...canvasStyle,backgroundSize:(scale*8)+'px '+(scale*8)+'px'}}>
         <canvas ref={canvas} width={asset.width} height={asset.height} style={canvasStyle} className={'paint-canvas tool-'+tool}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-label="Pixel editing canvas" />

@@ -4,7 +4,7 @@ import { DEFAULT_PALETTE, PALETTES, makeFrame, uid, type Asset, type AssetKind, 
 import { summarizeColors } from '../workflows';
 import { api, type ProjectSummary, type Studio } from '../useStudio';
 import { Modal } from './UI';
-export type Dialog='projects'|'newProject'|'newAsset'|'asset'|'palette'|'settings'|'export'|null;
+export type Dialog='projects'|'history'|'newProject'|'newAsset'|'asset'|'palette'|'settings'|'export'|null;
 type Props={dialog:Exclude<Dialog,null>;studio:Studio;close:()=>void;open:(d:Dialog)=>void;onImport:()=>void;onProject:(p:Project)=>void};
 export function Dialogs({dialog,studio:s,close,open,onImport,onProject}:Props) {
   const [name,setName]=useState(dialog==='asset'?s.asset?.name??'':dialog==='settings'?s.project.name:'');
@@ -13,6 +13,7 @@ export function Dialogs({dialog,studio:s,close,open,onImport,onProject}:Props) {
   const [palette,setPalette]=useState(s.project.palette.join('\n')),[strict,setStrict]=useState(s.project.rules.strictPalette);
   const [style,setStyle]=useState(s.project.rules.style),[light,setLight]=useState(s.project.rules.lighting);
   const [projects,setProjects]=useState<ProjectSummary[]>([]),[error,setError]=useState('');
+  const [history,setHistory]=useState<{id:string;date:string}[]>([]);
   const [format,setFormat]=useState('png'),[columns,setColumns]=useState(4),[scale,setScale]=useState(1);
   const [spacing,setSpacing]=useState(0),[padding,setPadding]=useState(0),[extrusion,setExtrusion]=useState(0);
   const [power,setPower]=useState(false),[engine,setEngine]=useState('generic'),[exporting,setExporting]=useState(false);
@@ -20,7 +21,8 @@ export function Dialogs({dialog,studio:s,close,open,onImport,onProject}:Props) {
   const [theme,setTheme]=useState(localStorage.getItem('pixel-theme')??'dark');
   useEffect(()=>{
     if(dialog==='projects')api.json<ProjectSummary[]>('/api/projects').then(setProjects).catch(e=>setError(e.message));
-  },[dialog]);
+    if(dialog==='history')api.json<{id:string;date:string}[]>('/api/projects/'+s.project.id+'/history').then(setHistory).catch(e=>setError(e.message));
+  },[dialog,s.project.id]);
   const savePalette=()=>{
     const colors=[...new Set(palette.split(/[\s,]+/).filter(Boolean).map(c=>c.toLowerCase()))];
     if(!colors.length||colors.length>256||colors.some(c=>!/^#[0-9a-f]{6}$/.test(c))) {setError('Enter 1–256 hex colors, one per line.');return;}
@@ -42,13 +44,35 @@ export function Dialogs({dialog,studio:s,close,open,onImport,onProject}:Props) {
   const number=(label:string,value:number,set:(n:number)=>void,min:number,max:number)=><label>{label}<input type="number" min={min} max={max} value={value} onChange={e=>set(Math.max(min,Math.min(max,+e.target.value||min)))}/></label>;
   if(dialog==='projects')return <Modal title="Projects" onClose={close}>
     <div className="dialog-body">
-      <div className="project-list">{projects.length?projects.map(p=><button key={p.id} onClick={()=>void openProject(p.id)}><FolderOpen size={18}/><span><strong>{p.name}</strong><small>{p.assets} assets · {new Date(p.updated).toLocaleDateString()}</small></span>{p.id===s.project.id&&<Check size={16}/>}</button>):<p>No saved projects yet.</p>}</div>
+      <div className="project-list">{projects.length?projects.map(p=><div className="project-list-row" key={p.id}>
+        <button onClick={()=>void openProject(p.id)}><FolderOpen size={18}/><span><strong>{p.name}</strong><small>{p.assets} assets · {new Date(p.updated).toLocaleDateString()}</small></span>{p.id===s.project.id&&<Check size={16}/>}</button>
+        <button title="Delete project" aria-label={'Delete '+p.name} onClick={async()=>{
+          if(!confirm('Permanently delete '+p.name+' and its revision history?'))return;
+          try {
+            if(p.id===s.project.id) {
+              const empty:Project={...structuredClone(s.project),id:uid(),name:'Untitled project',assets:[],conversations:[],updated:new Date().toISOString()};
+              await api.put(empty);onProject(empty);
+            }
+            await api.json('/api/projects/'+p.id,{method:'DELETE'});setProjects(list=>list.filter(x=>x.id!==p.id));
+          } catch(e){setError((e as Error).message);}
+        }}><Trash2 size={15}/></button>
+      </div>):<p>No saved projects yet.</p>}</div>
       <div className="dialog-actions"><button onClick={()=>open('newProject')}><FilePlus2 size={16}/> New project</button>
         <button onClick={onImport}><Upload size={16}/> Import file</button></div>
       <button className="subtle full" onClick={()=>{const p=structuredClone(s.project);p.id=uid();p.name=(p.name+' copy').slice(0,100);p.updated=new Date().toISOString();void api.put(p).then(()=>{onProject(p);close();}).catch(e=>setError(e.message));}}><Copy size={15}/> Duplicate current project</button>
+      <button className="subtle full" onClick={()=>open('history')}>Current project history</button>
       {error&&<p className="error">{error}</p>}
     </div>
   </Modal>;
+  if(dialog==='history')return <Modal title="Project revision history" onClose={close}><div className="dialog-body">
+    {history.length?<div className="project-list">{history.map(h=><button key={h.id} onClick={async()=>{
+      try {
+        const p=await api.json<Project>('/api/projects/'+s.project.id+'/history/'+h.id);
+        s.commit(current=>{Object.assign(current,p,{updated:new Date().toISOString()});});s.selectAsset(p.assets[0]);close();
+      }catch(e){setError((e as Error).message);}
+    }}>{new Date(h.date).toLocaleString()}</button>)}</div>:<p>No previous saves yet.</p>}
+    {error&&<p className="error">{error}</p>}
+  </div></Modal>;
   if(dialog==='newProject')return <Modal title="New project" onClose={close}><form className="dialog-body" onSubmit={e=>{
     e.preventDefault();const p:Project={version:1,id:uid(),name:name.trim(),updated:new Date().toISOString(),assets:[],palette:[...DEFAULT_PALETTE],rules:{lighting:'Upper left',strictPalette:true,style:'Classic RPG'}};
     onProject(p);close();open('newAsset');
@@ -66,6 +90,7 @@ export function Dialogs({dialog,studio:s,close,open,onImport,onProject}:Props) {
     <label>Type<select value={kind} onChange={e=>setKind(e.target.value as AssetKind)}><option value="sprite">Sprite</option><option value="character">Character</option><option value="tileset">Tileset</option><option value="effect">Effect</option></select></label>
     <div className="field-pair">{number('Width',width,setWidth,1,256)}{number('Height',height,setHeight,1,256)}</div>
     <div className="preset-row">{[8,16,24,32,48,64,96,128,256].map(n=><button type="button" key={n} onClick={()=>{setWidth(n);setHeight(n);}}>{n}</button>)}</div>
+    <button type="button" className="subtle full" onClick={onImport}><Upload size={15}/> Import existing artwork</button>
     <button className="primary full" type="submit" disabled={!name.trim()}>Create asset</button>
   </form></Modal>;
   if(dialog==='asset'&&s.asset)return <Modal title="Asset properties" onClose={close}><form className="dialog-body" onSubmit={e=>{
