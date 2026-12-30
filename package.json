@@ -1,7 +1,7 @@
 {
-  "name": "lighter",
+  "name": "lighter-sprite-cli",
   "version": "1.0.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "description": "A local-first pixel art studio with a structured AI artist",
   "engines": {
@@ -11,12 +11,13 @@
     "dev": "tsx server/index.ts",
     "start": "node dist/server/index.js",
     "test": "vitest run",
-    "build": "tsc --noEmit && vite build && tsx scripts/build.ts",
+    "build": "tsc --noEmit && vite build && tsx scripts/build.ts && npm run build:cli",
     "package": "npm run build && tsx scripts/package.ts",
     "evaluate": "tsx scripts/evaluate.ts",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",
-    "samples": "tsx scripts/samples.ts"
+    "samples": "tsx scripts/samples.ts",
+    "build:cli": "tsx scripts/build-cli.ts"
   },
   "dependencies": {
     "@openai/agents": "^0.25.0",
@@ -43,5 +44,15 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
-  }
+  },
+  "bin": {
+    "lighter": "dist/cli.js"
+  },
+  "files": [
+    "dist/cli.js",
+    "dist/client",
+    "dist/server",
+    "README.md",
+    "LICENSE"
+  ]
 }

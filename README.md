@@ -177,3 +177,20 @@ Sample project and native-resolution PNGs are in `samples/`. Regenerate them wit
 ## Extending the studio
 
 Add generation strategies in `src/art.ts` and route them through `src/workflows.ts`. Add new tool schemas and bounded implementations in `server/tools.ts`, with tests for invalid input and locked content. Provider integrations belong behind the server-side agent boundary. Keep rendering and editing on the shared pixel engine. Run the tests, build, and inspect the evaluation report before changing generation defaults.
+
+## Command-line sprite generation
+
+The `lighter` command generates sprites using the same pixel engine as the studio. Node.js 22.12 or newer is required.
+
+From a checkout, run `npm ci`, `npm run build`, then `npm link` to install the command globally. Alternatively, create a package with `npm pack` after building and install the resulting archive with `npm install -g <archive.tgz>`.
+
+```sh
+lighter list
+lighter generate "blue potion" --size 32 -o potion.png
+lighter generate "armored knight" --kind character --frames 4 --motion walk --format sheet -o knight.png
+lighter generate "crystal" --palette Ocean --scale 4 -o crystal.png
+lighter generate "forest terrain" --kind tileset --format bundle -o terrain.zip
+lighter --help
+```
+
+Local generation supports the motifs shown by `lighter list` and works offline. For free-form descriptions, choose `--provider openai` and set `OPENAI_API_KEY` in your environment. Provider requests can incur charges. Use `--model` to select a compatible model. Existing output files are protected unless `--force` is supplied. For a native studio project, use `--format project`. Specify `--format sheet` to export multiple frames as a PNG sheet.
